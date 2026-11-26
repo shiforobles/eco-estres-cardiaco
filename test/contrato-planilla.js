@@ -58,5 +58,40 @@ exigir(propio === S.codigoScript() + '\n',
 exigir(/LockService/.test(propio) && /SpreadsheetApp\.flush/.test(propio) && /accion/.test(propio),
     'el script propio tiene que esperar turno, escribir antes de responder y devolver la acción');
 
+// Lectura del panel (dashboard de la calculadora): sólo con la clave, sólo lectura,
+// fecha como AAAA-MM-DD. Se ejecuta el script con un Google Sheets simulado.
+{
+    const vm = require('vm');
+    const props = {};
+    const fecha = new Date(2026, 10, 25);
+    const valores = [['Fecha', 'HC', 'Resultado'], [fecha, '123', 'negativo']];
+    const mostrados = [['Fecha', 'HC', 'Resultado'], ['25/11/2026', '123', 'negativo']];
+    let escrituras = 0;
+    const hoja = {
+        getLastRow: () => valores.length,
+        getDataRange: () => ({ getValues: () => valores, getDisplayValues: () => mostrados.map(f => f.slice()) }),
+        appendRow: () => { escrituras++; }, getRange: () => ({ setValues: () => { escrituras++; } }),
+    };
+    const ctx = {
+        PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
+        SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: n => n === 'Estrés' ? hoja : null, getSpreadsheetTimeZone: () => 'America/Argentina/Buenos_Aires' }) },
+        Utilities: { getUuid: () => 'aaaa-bbbb', formatDate: d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` },
+        Logger: { log: () => {} },
+        ContentService: { MimeType: { JSON: 'json' }, createTextOutput: t => ({ setMimeType: () => JSON.parse(t) }) },
+        LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    };
+    vm.createContext(ctx);
+    vm.runInContext(propio, ctx);
+    const get = q => vm.runInContext(`doGet(${JSON.stringify({ parameter: q })})`, ctx);
+    exigir(get({}).status === 'ok', 'doGet sin acción tiene que seguir respondiendo "Script activo"');
+    exigir(get({ action: 'panel', key: 'x' }).status === 'denied', 'sin clave creada el panel tiene que ser rechazado');
+    vm.runInContext('crearClavePanel()', ctx);
+    exigir(get({ action: 'panel', key: 'mala' }).status === 'denied', 'con clave incorrecta el panel tiene que ser rechazado');
+    const r = get({ action: 'panel', key: props.PANEL_KEY });
+    exigir(r.status === 'ok' && r.headers.join() === 'Fecha,HC,Resultado', 'con la clave el panel recibe el encabezado');
+    exigir(r.rows.length === 1 && r.rows[0][0] === '2026-11-25', `la fecha del panel tiene que viajar como AAAA-MM-DD (llegó ${r.rows && r.rows[0] && r.rows[0][0]})`);
+    exigir(escrituras === 0, 'la lectura del panel no puede escribir en la planilla');
+}
+
 console.log(fallas ? `${fallas} FALLAS` : 'Sin fallas');
 process.exit(fallas ? 1 : 0);

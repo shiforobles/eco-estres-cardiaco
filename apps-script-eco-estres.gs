@@ -189,7 +189,41 @@ function json_(obj) {
 }
 
 function doGet(e) {
+  const p = (e && e.parameter) || {};
+  if (p.action === 'panel') return leerPanel_(p.key, p.hoja);
   return ContentService
     .createTextOutput(JSON.stringify({ status: 'ok', message: 'Script activo ✓ — Eco estrés' }))
     .setMimeType(ContentService.MimeType.JSON);
+}
+
+// ─── Lectura para el panel (dashboard) ───────────────────────────
+// Sólo responde si recibe la clave guardada en las propiedades del script.
+// Así el panel lee los estudios de estrés sin publicar la planilla en la web.
+// Es sólo lectura: no cambia nada del guardado.
+function leerPanel_(key, hoja) {
+  const saved = PropertiesService.getScriptProperties().getProperty('PANEL_KEY');
+  if (!saved || !key || String(key) !== saved) return json_({ status: 'denied' });
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(hoja || HOJA_POR_DEFECTO);
+  if (!sheet || sheet.getLastRow() === 0) return json_({ status: 'ok', headers: [], rows: [] });
+  const range  = sheet.getDataRange();
+  const values = range.getDisplayValues();
+  const raw    = range.getValues();
+  const tz     = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
+  // La fecha viaja siempre como AAAA-MM-DD, sin depender del idioma de la planilla.
+  for (let r = 1; r < values.length; r++) {
+    if (Object.prototype.toString.call(raw[r][0]) === '[object Date]') {
+      values[r][0] = Utilities.formatDate(raw[r][0], tz, 'yyyy-MM-dd');
+    }
+  }
+  return json_({ status: 'ok', headers: values[0], rows: values.slice(1) });
+}
+
+// Ejecutar UNA vez desde el editor (elegir crearClavePanel → Ejecutar).
+// La clave aparece en el "Registro de ejecución": copiala y pegala en el panel
+// (modo Eco estrés → Clave del panel). Volver a ejecutarla crea una clave nueva
+// y anula la anterior.
+function crearClavePanel() {
+  const key = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+  PropertiesService.getScriptProperties().setProperty('PANEL_KEY', key);
+  Logger.log('Clave del panel: ' + key);
 }
