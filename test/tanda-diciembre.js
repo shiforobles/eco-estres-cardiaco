@@ -29,7 +29,7 @@ const osecac = w => w.informeOsecac(w.recolectarHallazgos()).texto;
         'la línea de Esfuerzo abre con el método y la hemodinamia', linea(texto, 'Esfuerzo'));
     exigir(!/Se realizó ecocardiograma|frecuencia cardíaca pasó/.test(linea(texto, 'Reposo')),
         'la línea de Reposo no lleva la hemodinamia', linea(texto, 'Reposo'));
-    exigir(/al primer minuto fue de 20 lpm/.test(texto), 'el HRR₁ se informa con su número');
+    exigir(/al primer minuto \(pasiva, en decúbito\) fue de 20 lpm/.test(texto), 'el HRR₁ se informa con su número');
     set(w, 'esf_rec_fc', '');
     exigir(/al primer minuto no fue consignada/.test(informe(w).texto) &&
            !/fue de no consignad/.test(informe(w).texto), 'sin FC de recuperación: "no fue consignada", sin "fue de no consignada"');

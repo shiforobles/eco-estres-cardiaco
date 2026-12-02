@@ -53,7 +53,9 @@ const NARRATIVA = {
     metodoHemo: 'La frecuencia cardíaca pasó de {{fcBasal}} a {{fcPico}} lpm ({{pctFCmax}} % de la FC máxima ' +
             'predicha{{betabloqueo}}{{cronotropico}}), la tensión arterial de {{taBasal}} a {{taPico}} mmHg y el doble producto ' +
             'alcanzó {{dobleProducto}}{{metsMetodo}}. {{hrr1Oracion}} La prueba se detuvo por {{causaDetencion}}.',
-    metodoHrr1Oracion: 'La recuperación de la frecuencia cardíaca al primer minuto fue de {{hrr1}}.',
+    metodoHrr1Oracion: 'La recuperación de la frecuencia cardíaca al primer minuto{{metodo}} fue de {{hrr1}}.',
+    metodoRecPasiva:   ' (pasiva, en decúbito)',
+    metodoRecActiva:   ' (activa)',
     metodoHrr1SinDato: 'La recuperación de la frecuencia cardíaca al primer minuto no fue consignada.',
     metodoBetabloqueo: ', bajo tratamiento betabloqueante',
     metodoCronotropico: '; índice cronotrópico {{indice}}, reducido',
@@ -585,8 +587,10 @@ const NARRATIVA = {
                      'esfuerzo',
 
         incompetenciaCronotropica: 'el índice cronotrópico fue de {{indice}} con una reserva de frecuencia cardíaca ' +
-                     'de {{reserva}}, por debajo de lo esperable sin betabloqueo: sugiere incompetencia ' +
+                     'de {{reserva}}, por debajo de lo esperable{{contexto}}: sugiere incompetencia ' +
                      'cronotrópica, que es un hallazgo pronóstico propio y no sólo un estudio submáximo',
+        cronoSinBB: ' sin betabloqueo',
+        cronoConBB: ' aun considerando el tratamiento que frena la frecuencia',
 
         // Un joven con 6 METs está mal aunque supere el corte absoluto de 5: se
         // menciona como capacidad reducida para su edad y sexo, sin mover la categoría.

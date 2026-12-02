@@ -984,6 +984,13 @@ function metsPredichos(edad, sexo) {
 // funcional reducida" pero "buena capacidad funcional". Quitarle el prefijo servía
 // para la mitad de los casos; la otra mitad salía duplicada en el informe de la rama
 // dilatada: "La capacidad funcional fue buena capacidad funcional."
+// Recuperación de la FC: pasiva en decúbito (protocolo habitual) o activa. El corte
+// de 12 lpm se derivó con recuperación activa, por eso el informe dice cuál fue.
+function valorRecuperacion() {
+    const el = document.getElementById('ej_recuperacion');
+    return el && el.value === 'activa' ? 'activa' : 'pasiva';
+}
+
 function adjetivoMETs(mets) {
     if (!(mets > 0)) return '';
     if (mets < 5)  return 'reducida';
@@ -992,11 +999,14 @@ function adjetivoMETs(mets) {
     return 'excelente';
 }
 
+// Bandas de pantalla (Lucas, 02/12/2026): <5 severamente reducida, 5–7 reducida,
+// 7–10 adecuada, >10 excelente. El informe sigue con su propio criterio
+// (capacidadReducida: <5 METs o <85 % del predicho) y con adjetivoMETs.
 function categoriaMETs(mets) {
     if (!(mets > 0)) return null;
-    if (mets < 5)  return 'capacidad funcional reducida';
-    if (mets < 7)  return 'capacidad funcional regular';
-    if (mets < 10) return 'buena capacidad funcional';
+    if (mets < 5)  return 'capacidad funcional severamente reducida';
+    if (mets < 7)  return 'capacidad funcional reducida';
+    if (mets < 10) return 'capacidad funcional adecuada';
     return 'excelente capacidad funcional';
 }
 
@@ -1122,11 +1132,14 @@ function calcEjercicio() {
             if (fcBasal > 0 && fcMax > fcBasal) {
                 const ic = (fcPico - fcBasal) / (fcMax - fcBasal);
                 const reserva = fcPico / fcBasal;
-                const okIC = ic >= 0.80, okRes = reserva >= 1.85;
+                const corteIC = corteIndiceCrono(bb);
+                const bajo = ic < corteIC && reserva < CORTE_RESERVA_FC;
                 set('ind_cronotrop',
-                    `IC ${ic.toFixed(2)} · reserva ${reserva.toFixed(2)} — ` +
-                    (okIC && okRes ? '✓ Normal' : '⚠ Sugiere incompetencia cronotrópica'),
-                    okIC && okRes ? 'var(--color-success)' : 'var(--color-warning)');
+                    `IC ${ic.toFixed(2).replace('.', ',')} (anormal <${corteIC.toFixed(2).replace('.', ',')}${bb ? ' con betabloqueo' : ''}) · ` +
+                    `reserva ${reserva.toFixed(2).replace('.', ',')} (anormal <1,80) — ` +
+                    (bajo ? '⚠ Sugiere incompetencia cronotrópica'
+                          : ic < corteIC || reserva < CORTE_RESERVA_FC ? 'uno solo por debajo: no alcanza' : '✓ Normal'),
+                    bajo ? 'var(--color-warning)' : 'var(--color-success)');
             } else set('ind_cronotrop', '—');
         } else {
             set('pct_fc', '—'); set('resp_cronotrop', '—'); set('ind_cronotrop', '—');
@@ -1171,7 +1184,9 @@ function calcEjercicio() {
     // HRR al primer minuto
     if (fcPico > 0 && fcRec > 0) {
         const hrr = fcPico - fcRec;
-        set('hrr1', `${hrr} lpm — ${hrr > 12 ? '✓ Normal (>12 lpm)' : '⚠ Anormal (≤12 lpm): marcador pronóstico adverso'}`,
+        const pasiva = valorRecuperacion() === 'pasiva';
+        set('hrr1', `${hrr} lpm — ${hrr > 12 ? '✓ Normal (>12 lpm)' : '⚠ Anormal (≤12 lpm): marcador pronóstico adverso'}` +
+            (pasiva && hrr > 12 && hrr <= 22 ? ' · el corte de 12 se derivó con recuperación activa; en decúbito la caída normal es mayor' : ''),
             hrr > 12 ? 'var(--color-success)' : 'var(--color-warning)');
     } else set('hrr1', '—');
 
@@ -1437,11 +1452,10 @@ function evaluarAvisosClinicos() {
     // Se exigen AMBOS por debajo del corte, no cualquiera: con "o" alcanza un índice
     // apenas bajo para disparar en alguien que pedaleó bien, que es el falso positivo
     // que se quería evitar.
-    if (!H.frenoFC && H.indiceCronotropico !== null && H.reservaFC !== null &&
-        H.indiceCronotropico < 0.80 && H.reservaFC < 1.85) {
+    if (cronotropicaReducida(H)) {
         atencion(`Índice cronotrópico ${H.indiceCronotropico.toFixed(2)} · reserva de FC ${H.reservaFC.toFixed(2)}`,
-            'Sin betabloqueo, un índice <0,80 o una reserva <1,85 sugieren incompetencia cronotrópica, ' +
-            'que es un hallazgo pronóstico propio y no sólo un test submáximo.');
+            `Índice <${H.frenoFC ? '0,62 (corte con betabloqueo)' : '0,80'} y reserva <1,80 (paso E del ABCDE) ` +
+            'sugieren incompetencia cronotrópica, que es un hallazgo pronóstico propio y no sólo un test submáximo.');
     }
 
     // 6 · Respuesta tensional plana: no dispara alarma porque técnicamente subió
@@ -4234,6 +4248,7 @@ function recolectarHallazgos() {
         ? (H.fcPico - H.fcBasal) / (H.fcMaxPredicha - H.fcBasal) : null;
     H.reservaFC = (H.fcBasal > 0 && H.fcPico > 0) ? H.fcPico / H.fcBasal : null;
     H.hrr1Lenta = H.hrr1 !== null && H.hrr1 >= 0 && H.hrr1 <= 12;
+    H.recuperacion = valorRecuperacion();
 
     const deltaTAS = (H.tasBasal > 0 && H.tasPico > 0) ? H.tasPico - H.tasBasal : null;
     H.hipotension  = deltaTAS !== null && deltaTAS <= -10;
@@ -5128,12 +5143,12 @@ const HALLAZGOS = [
         // crudo —que en bici da falsos positivos, y por eso el panel no lo usa— y el
         // panel miraba el índice cronotrópico: dos reglas distintas para el mismo
         // hallazgo, en la misma app.
-        activo: H => !H.frenoFC && H.indiceCronotropico !== null && H.reservaFC !== null &&
-                     H.indiceCronotropico < 0.80 && H.reservaFC < 1.85,
+        activo: H => cronotropicaReducida(H),
         informe: H => rellenar(NARRATIVA.pronostico.incompetenciaCronotropica, {
-            indice: nProsa(H.indiceCronotropico, 2), reserva: nProsa(H.reservaFC, 2) }),
-        motivo: H => `índice cronotrópico ${nProsa(H.indiceCronotropico, 2)} y reserva de FC ` +
-            `${nProsa(H.reservaFC, 2)} sin betabloqueo: incompetencia cronotrópica`
+            indice: nProsa(H.indiceCronotropico, 2), reserva: nProsa(H.reservaFC, 2),
+            contexto: H.frenoFC ? NARRATIVA.pronostico.cronoConBB : NARRATIVA.pronostico.cronoSinBB }),
+        motivo: H => `índice cronotrópico ${nProsa(H.indiceCronotropico, 2)} (<${H.frenoFC ? '0,62 con betabloqueo' : '0,80'}) ` +
+            `y reserva de FC ${nProsa(H.reservaFC, 2)} (<1,80): incompetencia cronotrópica`
     }
 ];
 
@@ -5505,7 +5520,8 @@ function metodoEnProsa(H) {
             ? rellenar(T.metodoCronotropico, { indice: nProsa(H.indiceCronotropico, 2) }) : '',
         hrr1Oracion: (H.hrr1 !== null && H.hrr1 >= 0)
             ? rellenar(T.metodoHrr1Oracion, { hrr1: rellenar(T.metodoHrr1, { hrr1: H.hrr1 }) +
-                (H.hrr1Lenta ? ' (lenta)' : '') })
+                (H.hrr1Lenta ? ' (lenta)' : ''),
+                metodo: H.recuperacion === 'activa' ? T.metodoRecActiva : T.metodoRecPasiva })
             : T.metodoHrr1SinDato,
         causaDetencion: H.causaDetencionTxt || NDF
     }));
@@ -6427,11 +6443,18 @@ function motivoNoConcluyente(H) {
 
 // No concluyente sólo por falta de estímulo, con la motilidad vista y la ventana buena:
 // se puede decir qué se vio al nivel alcanzado.
-// Mismo criterio que el hallazgo de incompetencia cronotrópica y el aviso de pantalla:
-// sin betabloqueo ni cronotrópicos negativos, índice <0,80 Y reserva de FC <1,85.
+// Cortes cronotrópicos (Lucas, 02/12/2026), los mismos en pantalla y en el informe:
+//  · Reserva de FC = FC pico ÷ FC reposo, anormal <1,80 (paso E del protocolo ABCDE,
+//    ejercicio o dobutamina; Cortigiani, Eur Heart J 2021). Antes la app usaba 1,85.
+//  · Índice cronotrópico = (pico − reposo) ÷ (220 − edad − reposo), anormal <0,80;
+//    bajo betabloqueo o cronotrópico negativo, <0,62. Los dos cortes se derivaron con
+//    220 − edad, que es el denominador que usa la app.
+// Se exigen AMBOS por debajo del corte (criterio propio, vigente desde antes).
+const CORTE_RESERVA_FC = 1.80;
+function corteIndiceCrono(frenoFC) { return frenoFC ? 0.62 : 0.80; }
 function cronotropicaReducida(H) {
-    return !H.frenoFC && H.indiceCronotropico !== null && H.reservaFC !== null &&
-           H.indiceCronotropico < 0.80 && H.reservaFC < 1.85;
+    return H.indiceCronotropico !== null && H.reservaFC !== null &&
+           H.indiceCronotropico < corteIndiceCrono(H.frenoFC) && H.reservaFC < CORTE_RESERVA_FC;
 }
 
 // Qué significa la respuesta al esfuerzo alterada, en una oración y sin pronóstico.

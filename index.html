@@ -606,6 +606,13 @@
                     </select>
                 </div>
                 <div class="form-group">
+                    <label for="ej_recuperacion">Recuperación</label>
+                    <select autocomplete="off" id="ej_recuperacion" onchange="calcEjercicio()">
+                        <option value="pasiva" selected>Pasiva, en decúbito</option>
+                        <option value="activa">Activa</option>
+                    </select>
+                </div>
+                <div class="form-group">
                     <label for="ej_seg_img">Segundos hasta 1.ª imagen post</label>
                     <input autocomplete="off" type="number" id="ej_seg_img" placeholder="seg" min="0" max="600" oninput="calcEjercicio()">
                 </div>
@@ -1798,9 +1805,9 @@
 <script src="motility-estres.js?v=3.2.1-casquete"></script>
 <script src="pearls.js?v=2.3-estetica-1"></script>
 <script src="motility-groups.js?v=2.2"></script>
-<script src="report-templates.js?v=3.3.1-mets-bici"></script>
+<script src="report-templates.js?v=3.4-paso-e"></script>
 <script src="sheets-storage.js?v=3.2.1-nombre"></script>
-<script src="app.js?v=3.3.1-mets-bici"></script>
+<script src="app.js?v=3.4-paso-e"></script>
 <script>
 // Control de versión: si el navegador sirvió una mezcla de archivos viejos y nuevos,
 // los botones fallan en silencio. Esto lo convierte en un aviso visible.
