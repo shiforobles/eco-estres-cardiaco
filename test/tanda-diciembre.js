@@ -209,5 +209,32 @@ const avisos = w => w.evaluarAvisosClinicos().map(a => a.titulo).join(' | ');
         'el informe no dice "sin arritmias" y después que persistieron', linea(t, 'ECG post-esfuerzo'));
 }
 
-console.log(fallas ? `${fallas} FALLAS` : 'Sin fallas — tanda de diciembre: hemodinamia, diastólico, TA, cirugía y septum, estímulo, avisos');
+// ── 9 · METs en bici y respuesta al esfuerzo alterada ──
+{
+    const w = cargarApp();
+    exigir(Math.abs(w.metsPredichos(62, 'M') - (18 - 0.15 * 62) * 0.85) < 1e-9, 'predicho de cinta × 0,85 para la bici');
+    exigir(/predicho de cinta × 0,85/.test(w.document.getElementById('criterios-propios-nota').textContent),
+        'el criterio se declara en pantalla');
+}
+{
+    const w = nuevo(w => { set(w, 'ej_mets', 6.1); set(w, 'esf_max_fc', 118); set(w, 'esf_rec_fc', 110); });
+    const t = informe(w).texto, c = linea(t, 'Conclusión'), e = linea(t, 'Esfuerzo');
+    exigir(/6,1 METs \(\d+ % del predicho para edad y sexo, capacidad reducida para la edad\)/.test(e), 'Esfuerzo califica los METs', e);
+    exigir(/índice cronotrópico 0,55, reducido/.test(e), 'Esfuerzo califica el índice cronotrópico', e);
+    exigir(/fue de 8 lpm \(lenta\)/.test(e), 'Esfuerzo califica el HRR₁', e);
+    exigir(/Capacidad funcional reducida para la edad, respuesta cronotrópica reducida y recuperación lenta de la frecuencia cardíaca\./.test(c),
+        'la conclusión dice qué significa, en una oración', c);
+    exigir(!/buena capacidad funcional|adecuada tolerancia/.test(c), 'sin contradecirse en la cola negativa', c);
+    exigir(!/predictor|mortalidad|riesgo/.test(t), 'sin pronóstico');
+    exigir(cuenta(osecac(w), /Capacidad funcional reducida para la edad/g) === 1, 'OSECAC lo dice una vez');
+}
+{
+    const w = nuevo(w => set(w, 'ant_betabloq', true));
+    const w2 = nuevo(w => { set(w, 'esf_max_fc', 118); set(w, 'ant_betabloq', true); });
+    exigir(!/respuesta cronotrópica reducida/.test(informe(w2).texto), 'con betabloqueo no se califica la respuesta cronotrópica');
+    const t = informe(nuevo()).texto;
+    exigir(!/reducida para la edad|\(lenta\)|respuesta cronotrópica reducida/.test(t), 'con todo normal no se agrega nada', linea(t, 'Conclusión'));
+}
+
+console.log(fallas ? `${fallas} FALLAS` : 'Sin fallas — tanda de diciembre: hemodinamia, diastólico, TA, cirugía y septum, estímulo, avisos, METs en bici');
 process.exit(fallas ? 1 : 0);

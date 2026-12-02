@@ -65,8 +65,18 @@ Estas no se cambian sin consultar. Cada una está porque el error ya pasó.
   categoría se ven en pantalla. Lo vigila el barrido en las dos salidas.
 - **METs: fórmula del ACSM para cicloergómetro** (1,8 × Kgm/min ÷ peso + 7) ÷ 3,5. El
   valor del ergómetro no la pisa: sólo se compara y se avisa si difiere ≥0,3.
-- **Los criterios propios se declaran como tales** en pantalla: DP <20.000, HRR₁ ≤6
-  y el umbral de segmentos sin par por territorio no son cortes de guía.
+- **Los criterios propios se declaran como tales** en pantalla: DP <20.000, HRR₁ ≤6,
+  el umbral de segmentos sin par por territorio, el septum inferior (3, 9) que va a la
+  DA sin pared inferior y el predicho de METs corregido por bici no son cortes de guía.
+- **METs del predicho en bici (Lucas, 02/12/2026):** el predicho de cinta (Morris /
+  Gulati) × 0,85. Capacidad reducida para la edad: <5 METs o <85 % del predicho.
+- **Respuesta al esfuerzo alterada (Lucas, 02/12/2026):** en Esfuerzo el dato con su
+  calificación entre paréntesis (METs, índice cronotrópico sin betabloqueo, HRR₁ ≤12);
+  en la conclusión una sola oración descriptiva ("Capacidad funcional reducida para la
+  edad, respuesta cronotrópica reducida y recuperación lenta de la frecuencia
+  cardíaca."), sin pronóstico. Con todo normal no se agrega nada.
+- **Cirugía previa (CRM, RVA, RVM) no saca el septum del análisis (Lucas, 11/11/2026).**
+  Hipoquinesia leve septal que no cambia → "en relación con antecedente de" la cirugía.
 
 ## Datos del paciente
 

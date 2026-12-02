@@ -970,10 +970,15 @@ function taFila(fila) {
     if (!s) return '—/' + d;
     return s + '/' + d;
 }
-// METs predichos por edad y sexo (nomogramas de población referida)
+// METs predichos por edad y sexo. Las ecuaciones (Morris en hombres, Gulati en
+// mujeres) se hicieron en CINTA; en cicloergómetro se obtienen 10-20 % menos METs
+// porque trabajan menos grupos musculares, y el % del predicho salía bajo en casi
+// todos. CRITERIO PROPIO (Lucas, 02/12/2026), declarado en pantalla: el predicho se
+// multiplica por 0,85 para la bici.
+const FACTOR_CICLOERGOMETRO = 0.85;
 function metsPredichos(edad, sexo) {
     if (!(edad > 0)) return null;
-    return sexo === 'F' ? 14.7 - 0.13 * edad : 18 - 0.15 * edad;
+    return (sexo === 'F' ? 14.7 - 0.13 * edad : 18 - 0.15 * edad) * FACTOR_CICLOERGOMETRO;
 }
 // categoriaMETs devuelve la frase entera y con dos órdenes distintos: "capacidad
 // funcional reducida" pero "buena capacidad funcional". Quitarle el prefijo servía
@@ -4228,6 +4233,7 @@ function recolectarHallazgos() {
     H.indiceCronotropico = (H.fcBasal > 0 && H.fcMaxPredicha > H.fcBasal && H.fcPico > 0)
         ? (H.fcPico - H.fcBasal) / (H.fcMaxPredicha - H.fcBasal) : null;
     H.reservaFC = (H.fcBasal > 0 && H.fcPico > 0) ? H.fcPico / H.fcBasal : null;
+    H.hrr1Lenta = H.hrr1 !== null && H.hrr1 >= 0 && H.hrr1 <= 12;
 
     const deltaTAS = (H.tasBasal > 0 && H.tasPico > 0) ? H.tasPico - H.tasBasal : null;
     H.hipotension  = deltaTAS !== null && deltaTAS <= -10;
@@ -4244,6 +4250,9 @@ function recolectarHallazgos() {
     H.capacidadFuncional = categoriaMETs(H.mets);
     const metsPred = metsPredichos(edad, H.sexo);
     H.pctMets = (H.mets > 0 && metsPred) ? Math.round((H.mets / metsPred) * 100) : null;
+    // Respuesta al esfuerzo alterada (Lucas, 02/12/2026): se califica el dato en
+    // Esfuerzo y la conclusión dice qué significa, sin pronóstico.
+    H.capacidadReducida = H.mets > 0 && (H.mets < 5 || (H.pctMets !== null && H.pctMets < 85));
 
     // Función ventricular
     H.feyReposo = num('fevi_reposo');
@@ -4983,15 +4992,8 @@ const HALLAZGOS = [
                 causa: H.causaDetencionTxt
             });
         },
-        dato: H => {
-            const P = NARRATIVA.pronostico;
-            return rellenar(H.causaDetencion === 'otro' ? P.datoMetsLimiteNoCV : P.datoMets, {
-                grado: H.mets < 4 ? 'severamente reducida' : 'reducida',
-                mets: nProsa(H.mets),
-                pct: H.pctMets ? rellenar(P.metsPct, { pct: H.pctMets }) : '',
-                causa: H.causaDetencionTxt
-            });
-        },
+        // La dice respuestaEsfuerzoEnProsa(), junto con la cronotrópica y el HRR₁.
+        dato: () => null,
         motivo: H => `capacidad funcional ${nProsa(H.mets)} METs (<5): predictor independiente de mortalidad`
     },
     {
@@ -5496,9 +5498,14 @@ function metodoEnProsa(H) {
         taBasal: H.taBasal || ND,
         taPico: H.taPico || ND,
         dobleProducto: H.dobleProducto ? H.dobleProducto.toLocaleString('es-AR') : ND,
-        metsMetodo: H.mets ? `, con ${nProsa(H.mets)} METs${H.pctMets ? ` (${H.pctMets} % del predicho para edad y sexo)` : ''}` : '',
+        metsMetodo: !H.mets ? '' : `, con ${nProsa(H.mets)} METs` + (
+            H.pctMets ? ` (${H.pctMets} % del predicho para edad y sexo${H.capacidadReducida ? ', capacidad reducida para la edad' : ''})`
+            : H.capacidadReducida ? ' (capacidad funcional reducida)' : ''),
+        cronotropico: cronotropicaReducida(H)
+            ? rellenar(T.metodoCronotropico, { indice: nProsa(H.indiceCronotropico, 2) }) : '',
         hrr1Oracion: (H.hrr1 !== null && H.hrr1 >= 0)
-            ? rellenar(T.metodoHrr1Oracion, { hrr1: rellenar(T.metodoHrr1, { hrr1: H.hrr1 }) })
+            ? rellenar(T.metodoHrr1Oracion, { hrr1: rellenar(T.metodoHrr1, { hrr1: H.hrr1 }) +
+                (H.hrr1Lenta ? ' (lenta)' : '') })
             : T.metodoHrr1SinDato,
         causaDetencion: H.causaDetencionTxt || NDF
     }));
@@ -5936,7 +5943,8 @@ function construirNarrativa(H) {
     let claveConclusion = rama;
     // Con METs bajos la capacidad funcional se informa en el párrafo pronóstico, con su
     // implicancia y su sugerencia: nombrarla también en el veredicto la dice dos veces.
-    const cfVaAlParrafo = H.mets > 0 && H.mets < 5;
+    // Con la capacidad reducida para la edad la dice la oración de respuesta al esfuerzo.
+    const cfVaAlParrafo = H.capacidadReducida;
     // Ídem la reserva contráctil: si no la hubo, el veredicto no puede afirmarla.
     const reservaVaAlParrafo = H.deltaFey !== null && !H.reservaGlobal && !H.caidaFey && H.feyReposo > 0;
     if (rama === 'negativa' && H.hayConduccion) claveConclusion = 'negativaConduccion';
@@ -5955,7 +5963,7 @@ function construirNarrativa(H) {
         gradoFey: gradoFeyEnProsa(H.feyReposo),
         vdConcl: H.vdProsa ? ', ' + H.vdProsa : '',
         descripcionST: descripcionSTEnProsa(H),
-        capacidadDilatada: H.mets ? ` La capacidad funcional fue ${adjetivoMETs(H.mets)}.` : '',
+        capacidadDilatada: (H.mets && !H.capacidadReducida) ? ` La capacidad funcional fue ${adjetivoMETs(H.mets)}.` : '',
         territorioFrase: fraseTerritorioIsquemia(H),
         territorioSecuelaFrase: fraseTerritorioSecuela(H),
         // Isquemia sobre un segmento ya alterado: se dice que el territorio tenía
@@ -6031,6 +6039,8 @@ function construirNarrativa(H) {
     // propio si son dos o más.
     const pronostico = oracionPronostica(H, rama);
     if (pronostico) oracionesFinales.push(pronostico);
+    const respuestaEsf = respuestaEsfuerzoEnProsa(H);
+    if (respuestaEsf) oracionesFinales.push(respuestaEsf);
 
     // ECG de esfuerzo no concluyente para isquemia: se dice en la conclusión SÓLO si la
     // motilidad es negativa, y sin interpretarlo más. (El bloque de ECG ya lo describe.)
@@ -6417,6 +6427,27 @@ function motivoNoConcluyente(H) {
 
 // No concluyente sólo por falta de estímulo, con la motilidad vista y la ventana buena:
 // se puede decir qué se vio al nivel alcanzado.
+// Mismo criterio que el hallazgo de incompetencia cronotrópica y el aviso de pantalla:
+// sin betabloqueo ni cronotrópicos negativos, índice <0,80 Y reserva de FC <1,85.
+function cronotropicaReducida(H) {
+    return !H.frenoFC && H.indiceCronotropico !== null && H.reservaFC !== null &&
+           H.indiceCronotropico < 0.80 && H.reservaFC < 1.85;
+}
+
+// Qué significa la respuesta al esfuerzo alterada, en una oración y sin pronóstico.
+// Los números ya están en Esfuerzo.
+function respuestaEsfuerzoEnProsa(H) {
+    const T = NARRATIVA.conclusiones;
+    const items = [];
+    if (H.capacidadReducida)
+        items.push(H.causaDetencion === 'otro'
+            ? rellenar(T.capacidadReducidaNoCV, { causa: H.causaDetencionTxt })
+            : (H.mets < 4 ? T.capacidadSeveramenteReducida : T.capacidadReducida));
+    if (cronotropicaReducida(H)) items.push(T.cronotropicaReducida);
+    if (H.hrr1Lenta) items.push(T.recuperacionLenta);
+    return items.length ? ' ' + mayuscula(listarEnProsa(items)) + '.' : '';
+}
+
 function soloFaltoEstimulo(H) {
     return H.estimuloInsuficiente && !H.motilidadSinConfirmar && !H.motilidadNoValorable &&
            H.ventana !== 'limitada' && !H.adquisicionTardia;

@@ -51,11 +51,12 @@ const NARRATIVA = {
 
     // Los números del esfuerzo, siempre y en el mismo orden.
     metodoHemo: 'La frecuencia cardíaca pasó de {{fcBasal}} a {{fcPico}} lpm ({{pctFCmax}} % de la FC máxima ' +
-            'predicha{{betabloqueo}}), la tensión arterial de {{taBasal}} a {{taPico}} mmHg y el doble producto ' +
+            'predicha{{betabloqueo}}{{cronotropico}}), la tensión arterial de {{taBasal}} a {{taPico}} mmHg y el doble producto ' +
             'alcanzó {{dobleProducto}}{{metsMetodo}}. {{hrr1Oracion}} La prueba se detuvo por {{causaDetencion}}.',
     metodoHrr1Oracion: 'La recuperación de la frecuencia cardíaca al primer minuto fue de {{hrr1}}.',
     metodoHrr1SinDato: 'La recuperación de la frecuencia cardíaca al primer minuto no fue consignada.',
     metodoBetabloqueo: ', bajo tratamiento betabloqueante',
+    metodoCronotropico: '; índice cronotrópico {{indice}}, reducido',
     metodoHrr1:        '{{hrr1}} lpm',
 
     // Respuesta hemodinámica: una sola de estas. Los números ya los dio la oración
@@ -374,6 +375,12 @@ const NARRATIVA = {
         // Sólo faltó estímulo y la motilidad se vio (Lucas, 11/11/2026): se dice lo que
         // se vio al nivel alcanzado. La FC, el DP y el betabloqueo ya los dijo la
         // apertura "Test insuficiente (…)": no se repiten.
+        // Respuesta al esfuerzo alterada: qué significa, sin pronóstico (Lucas, 02/12/2026).
+        capacidadReducida: 'capacidad funcional reducida para la edad',
+        capacidadSeveramenteReducida: 'capacidad funcional severamente reducida para la edad',
+        capacidadReducidaNoCV: 'capacidad funcional reducida, con la prueba detenida por {{causa}}',
+        cronotropicaReducida: 'respuesta cronotrópica reducida',
+        recuperacionLenta: 'recuperación lenta de la frecuencia cardíaca',
         noConcluyenteEstimulo: 'Conclusión: {{vistoAlNivel}} al nivel de esfuerzo alcanzado, que no permite descartar con ' +
                   'seguridad isquemia miocárdica inducible. Se sugiere correlación clínica.',
 

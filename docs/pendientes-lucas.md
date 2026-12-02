@@ -18,6 +18,8 @@ Hecho (vigila `test/tanda-diciembre.js`, más barrido):
 - "Con el esfuerzo" de las arritmias basales se carga en la sección de Esfuerzo y sólo aparece si hay basales. El informe dice "sin arritmias nuevas" cuando las basales persistieron.
 - IAM previo (secuela) primera casilla; los antecedentes salen sólo de las casillas.
 
+- METs en bici (02/12, decidido por Lucas): predicho de cinta × 0,85; reducida <5 METs o <85 %. Esfuerzo califica METs, índice cronotrópico (sin betabloqueo) y HRR₁ ≤12 (lenta); la conclusión agrega una oración descriptiva. La capacidad sale del párrafo pronóstico.
+
 Decisiones propias a revisar: septales para la cirugía = 2, 3, 8, 9 (el 14 apical no); hipoquinesia leve que normaliza con el esfuerzo también se atribuye a la cirugía; septum inferior solo (sin anteroseptal ni inferior) queda en CD.
 
 ## Terminado antes de estas tandas
