@@ -12,7 +12,9 @@
    2. La columna Informe se llena siempre: si no se generó, se genera.
    3. Hay una columna Resultado con valor categórico único, para poder
       graficar sin parsear texto.
-   4. Va el identificador de HC, no el nombre del paciente.
+   4. En la columna HC va el nombre del paciente (y la HC/ID si se cargó):
+      Lucas lo necesita para buscar el estudio en el equipo (02/12/2026).
+      El texto del informe sigue sin encabezado.
 
    El estudio se envía DIRECTO al Sheet: sin copia local, sin cola, sin
    contador. Igual que la app de eco Doppler convencional (18/11/2026), la app
@@ -133,8 +135,8 @@ const EstresSheets = {
     // ── Armado de la fila ──
     // Se apoya en recolectarHallazgos(): no duplica la lectura del formulario.
     // El informe narrativo empieza con un encabezado que incluye nombre y HC.
-    // Como a la planilla va sólo el identificador, se le quita el encabezado y
-    // se reemplaza el nombre donde aparezca en la prosa.
+    // El nombre ya va en la columna HC: al informe se le quita el encabezado y
+    // se reemplaza el nombre donde aparezca en la prosa, para no repetirlo.
     limpiarInforme(informe) {
         if (!informe) return '';
         const nombre = (document.getElementById('paciente_nombre') || {}).value || '';
@@ -173,7 +175,9 @@ const EstresSheets = {
         const idEstudio = id || this.idDeReserva();
 
         return [
-            fechaEst, v('paciente_id') || nada,
+            // Columna HC: el nombre del paciente (y la HC si se cargó), para poder
+            // buscar después las imágenes en el equipo. Decisión de Lucas 02/12/2026.
+            fechaEst, [v('paciente_id'), v('paciente_nombre')].map(x => (x || '').trim()).filter(Boolean).join(' · ') || nada,
             t(H.edad), H.sexo === 'F' ? 'F' : 'M', t(v('peso')), t(v('altura')),
             num_(document.getElementById('sc_display').value),
 

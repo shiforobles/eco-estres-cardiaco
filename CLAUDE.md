@@ -71,7 +71,9 @@ Estas no se cambian sin consultar. Cada una está porque el error ya pasó.
 ## Datos del paciente
 
 - La firma (nombre y matrícula) **nunca** se versiona ni se commitea.
-- A la planilla va **sólo el identificador de HC**, nunca el nombre.
+- A la planilla va **el nombre del paciente** en la columna HC (y la HC/ID si se
+  cargó): Lucas lo necesita para buscar las imágenes en el equipo (02/12/2026).
+  La planilla no se publica; el panel la lee con clave.
 
 ## Contratos que no pueden separarse
 

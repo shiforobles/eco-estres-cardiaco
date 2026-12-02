@@ -93,5 +93,19 @@ exigir(/LockService/.test(propio) && /SpreadsheetApp\.flush/.test(propio) && /ac
     exigir(escrituras === 0, 'la lectura del panel no puede escribir en la planilla');
 }
 
+// Columna HC: lleva el nombre del paciente (Lucas, 02/12/2026), para buscar el
+// estudio en el equipo. Con HC/ID cargada, van los dos.
+{
+    const iHC = S.HEADERS.indexOf('HC');
+    w.document.getElementById('paciente_nombre').value = 'Paciente Ficticio';
+    w.document.getElementById('paciente_id').value = '';
+    exigir(S.construirFila(informe(w).texto)[iHC] === 'Paciente Ficticio', 'la columna HC tiene que llevar el nombre del paciente');
+    w.document.getElementById('paciente_id').value = 'T-1';
+    exigir(S.construirFila(informe(w).texto)[iHC] === 'T-1 · Paciente Ficticio', 'con HC/ID cargada, la columna HC lleva HC y nombre');
+    w.document.getElementById('paciente_id').value = '';
+    w.document.getElementById('paciente_nombre').value = '';
+    exigir(S.construirFila(informe(w).texto)[iHC] === '-', 'sin nombre ni HC, la columna HC queda en "-"');
+}
+
 console.log(fallas ? `${fallas} FALLAS` : 'Sin fallas');
 process.exit(fallas ? 1 : 0);
