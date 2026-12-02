@@ -5,6 +5,21 @@ tandas completas: pruebas, ambos barridos, navegador, commit/push y actualizaci�
 de esta lista al cerrar cada tanda. Las consultas clínicas se agrupan con una
 propuesta concreta; no bloquean tareas prácticas independientes.
 
+## Tanda v3.3 — práctica del 11/11 y decisiones del 02/12/2026
+
+Hecho (vigila `test/tanda-diciembre.js`, más barrido):
+- Hemodinamia (método, FC, TA, DP, METs, HRR₁) pasa de la línea Reposo a Esfuerzo, como en OSECAC.
+- Diastólico de esfuerzo: valores una vez (su línea), significado una vez (conclusión). La ICFEp sale del informe y queda en pantalla.
+- Respuesta hipertensiva con basal elevada: "compatible con control tensional subóptimo", una vez, en la frase hemodinámica.
+- CRM / RVA / RVM ya no sacan el septum del análisis. Hipoquinesia leve septal (2, 3, 8, 9) que no cambia de categoría → "en relación con antecedente de cirugía…", sin territorio ni secuela, sigue en el WMSI. Moderada o más: hallazgo. Leve → aquinesia/disquinesia: isquemia. BCRI/marcapasos/WPW: "sensibilidad" en lugar de "especificidad".
+- Septum inferior (3, 9): CD sólo con pared inferior (4 o 10); junto al anteroseptal sin la inferior → DA. Criterio propio declarado en pantalla.
+- No concluyente por DP bajo: "Test insuficiente (80 % de la FCMT y doble producto …, bajo tratamiento betabloqueante). Sin nuevas alteraciones de la motilidad parietal ni cambios isquémicos del ST al nivel de esfuerzo alcanzado, que no permite descartar…". Sin FC pico no se escribe "Test … (— %)". "La recuperación… fue de no consignada" → "no fue consignada".
+- Avisos de pantalla: FC del minuto 1 casi en la basal (≤ basal + 20 % de la subida); Q/QS en ≥2 derivaciones de una cara con esa cara normal en reposo; arritmia basal que "desaparece" pero está cargada en esfuerzo.
+- "Con el esfuerzo" de las arritmias basales se carga en la sección de Esfuerzo y sólo aparece si hay basales. El informe dice "sin arritmias nuevas" cuando las basales persistieron.
+- IAM previo (secuela) primera casilla; los antecedentes salen sólo de las casillas.
+
+Decisiones propias a revisar: septales para la cirugía = 2, 3, 8, 9 (el 14 apical no); hipoquinesia leve que normaliza con el esfuerzo también se atribuye a la cirugía; septum inferior solo (sin anteroseptal ni inferior) queda en CD.
+
 ## Terminado antes de estas tandas
 
 - [x] Descripción de motilidad por grados, commit `48717a9`: cada segmento conserva

@@ -133,10 +133,21 @@ for (let i = 0; i < N; i++) {
         if (m) reportar(`riesgo o pronóstico en el ${cual}: "${m[0]}"`, (t.match(new RegExp('.{0,80}' + m[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '.{0,40}')) || [''])[0]);
     });
 
-    // El bloque de reposo abre siempre con el método, en prosa.
+    // El bloque de esfuerzo abre siempre con el método y la hemodinamia, en prosa
+    // (02/12/2026: antes iba en Reposo). Reposo ya no lo lleva.
     const lRep = linea(texto, 'Reposo');
-    if (!/^Reposo: Se realizó ecocardiograma con ejercicio en cicloergómetro/.test(lRep))
-        reportar('el bloque de reposo no abre con el método', lRep.slice(0, 140));
+    const lEsf0 = linea(texto, 'Esfuerzo');
+    if (!/^Esfuerzo: Se realizó ecocardiograma con ejercicio en cicloergómetro/.test(lEsf0))
+        reportar('el bloque de esfuerzo no abre con el método', lEsf0.slice(0, 140));
+    if (/Se realizó ecocardiograma con ejercicio/.test(lRep))
+        reportar('el método quedó en el bloque de reposo', lRep.slice(0, 140));
+    // El significado del diastólico se dice una vez, y la ICFEp no va al informe.
+    [['informe', texto], ['OSECAC', O ? O.texto : '']].forEach(([cual, t]) => {
+        if (/insuficiencia cardíaca con fracción de eyección preservada/i.test(t))
+            reportar(`ICFEp en el ${cual}`, '');
+        const n = (t.match(/aumento de las presiones de llenado/gi) || []).length;
+        if (n > 1) reportar(`presiones de llenado dichas ${n} veces en el ${cual}`, '');
+    });
 
     // Y tiene sus tres párrafos separados.
     if (!/\n\nFunción diastólica:/.test(lRep))
@@ -215,7 +226,13 @@ for (let i = 0; i < N; i++) {
     // Un territorio cuenta con dos o más segmentos.
     ['isquemicos', 'secuelas'].forEach(lista => {
         const n = {};
-        H[lista].forEach(x => { if (x.id !== 17) n[x.territory] = (n[x.territory] || 0) + 1; });
+        // Septum inferior (3, 9): CD con la pared inferior (4, 10); si no, DA junto al
+        // anteroseptal (2, 8, 14); solo, CD (criterio propio, 02/12/2026).
+        const ids = H[lista].map(x => x.id);
+        const terr = x => ![3, 9].includes(x.id) ? x.territory
+            : [4, 10].some(i => ids.includes(i)) ? 'CD'
+            : [2, 8, 14].some(i => ids.includes(i)) ? 'DA' : x.territory;
+        H[lista].forEach(x => { if (x.id !== 17) n[terr(x)] = (n[terr(x)] || 0) + 1; });
         const esperado = ['DA', 'CD', 'Cx'].filter(t => (n[t] || 0) >= 2).join('+');
         const dado = (lista === 'isquemicos' ? H.territoriosIsquemia : H.territoriosSecuela).join('+');
         if (esperado !== dado) reportar('territorio mal contado en ' + lista, `esperado ${esperado} · dado ${dado}`);

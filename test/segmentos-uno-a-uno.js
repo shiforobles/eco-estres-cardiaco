@@ -67,11 +67,12 @@ const { linea } = require('./harness');
         const H = w.recolectarHallazgos();
         const { texto } = w.construirNarrativa(H);
         const lRep = linea(texto, 'Reposo');
-        // La frase de motilidad es el segundo párrafo del bloque (el primero es el método)
+        // La frase de motilidad es el primer párrafo del bloque (el método pasó a
+        // Esfuerzo el 02/12/2026)
         // Se saca un paréntesis de territorio si lo hubiera: ahí 'anterior' es el VASO
         // (arteria descendente anterior). Los niveles también van entre paréntesis
         // desde el 18/11/2026 ("(basal y medio)") y ésos se conservan.
-        const motil = (lRep.split('\n\n')[1] || '').split('.')[0]
+        const motil = (lRep.split('\n\n')[0] || '').split('.')[0]
             .replace(/\([^)]*arteria[^)]*\)/g, '').toLowerCase();
         const e = ESPERADO[id];
 

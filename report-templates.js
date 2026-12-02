@@ -52,8 +52,9 @@ const NARRATIVA = {
     // Los números del esfuerzo, siempre y en el mismo orden.
     metodoHemo: 'La frecuencia cardíaca pasó de {{fcBasal}} a {{fcPico}} lpm ({{pctFCmax}} % de la FC máxima ' +
             'predicha{{betabloqueo}}), la tensión arterial de {{taBasal}} a {{taPico}} mmHg y el doble producto ' +
-            'alcanzó {{dobleProducto}}{{metsMetodo}}. La recuperación de la frecuencia cardíaca al primer minuto ' +
-            'fue de {{hrr1}}. La prueba se detuvo por {{causaDetencion}}.',
+            'alcanzó {{dobleProducto}}{{metsMetodo}}. {{hrr1Oracion}} La prueba se detuvo por {{causaDetencion}}.',
+    metodoHrr1Oracion: 'La recuperación de la frecuencia cardíaca al primer minuto fue de {{hrr1}}.',
+    metodoHrr1SinDato: 'La recuperación de la frecuencia cardíaca al primer minuto no fue consignada.',
     metodoBetabloqueo: ', bajo tratamiento betabloqueante',
     metodoHrr1:        '{{hrr1}} lpm',
 
@@ -62,9 +63,10 @@ const NARRATIVA = {
     respuestaNormal:      'La respuesta tensional fue normotensiva y la respuesta cronotrópica adecuada.',
     respuestaHipertensiva:'La respuesta tensional fue hipertensiva.',
     // Si la basal ya era hipertensiva, el dato es del paciente y no sólo de la prueba.
-    respuestaHipertensivaBasalAlta:'La respuesta tensional fue hipertensiva, partiendo de cifras basales ya elevadas.',
+    respuestaHipertensivaBasalAlta:'La respuesta tensional fue hipertensiva, partiendo de cifras basales ya elevadas, compatible con control tensional subóptimo.',
     respuestaHipotensiva: 'Se registró descenso tensional durante el esfuerzo, motivo por el cual se detuvo la prueba.',
-    respuestaFCSuboptima: 'No se alcanzó el objetivo del 85 % de la FC máxima predicha{{betabloqueante}}.',
+    // El betabloqueo ya lo dijo la oración de la FC: no se repite acá.
+    respuestaFCSuboptima: 'No se alcanzó el objetivo del 85 % de la FC máxima predicha.',
 
     // Sub-rótulo dentro del bloque de reposo: la diastólica iba enganchada al final de
     // la frase de motilidad y se perdía.
@@ -81,6 +83,10 @@ const NARRATIVA = {
     reposoMotilidadAlterada: '{{motilidadReposo}}',
     reposoMotilidadSecuela:  '{{motilidadReposo}}, en relación con evento previo',
     reposoMotilidadGlobal:   'hipoquinesia global, sin distribución en territorio coronario',
+    // Cirugía cardíaca previa (Lucas, 11/11/2026): la hipoquinesia septal leve que no
+    // cambia con el esfuerzo se atribuye a la cirugía, sin territorio ni secuela.
+    reposoSeptalPostquirurgico: '{{descripcion}}, en relación con antecedente de {{cirugia}}',
+    reposoRestoNormal:       'resto de la motilidad parietal normal',
 
     // Lo que le pasó con el esfuerzo a un segmento basal anormal. Antes, si mejoraba
     // o si quedaba sin par, no se decía en ninguna línea del informe.
@@ -106,7 +112,8 @@ const NARRATIVA = {
     // doble producto y los METs: todo eso vive ahora en Protocolo y Hemodinamia.
     // Queda sólo el juicio, que es lo único que no es un dato crudo y no está en
     // ninguna otra línea.
-    suficiencia: 'Test {{suficiencia}} ({{pctFCmax}} % de la FCMT{{betabloqueo}}).',
+    suficiencia: 'Test {{suficiencia}} ({{pctFCmax}} % de la FCMT{{dobleProducto}}{{betabloqueo}}).',
+    suficienciaDobleProducto: ' y doble producto {{dp}}',
     suficienciaBetabloqueo: ', bajo tratamiento betabloqueante',
 
     // ── BLOQUE ECG ────────────────────────────────────────────────────
@@ -260,7 +267,11 @@ const NARRATIVA = {
     esfuerzoSinMotilidad: 'No se consignó la motilidad segmentaria, de modo que este estudio no permite ' +
                        'afirmar ni descartar nuevas alteraciones de la motilidad parietal.',
 
-    esfuerzoDiastolico: 'Sin nuevas alteraciones de la motilidad parietal. La relación E/e\' promedio ascendió a ' +
+    // Los valores del diastólico van una sola vez, en su propia línea, y el
+    // significado en la conclusión (Lucas, 02/12/2026). Esta forma larga queda sólo
+    // para cuando la línea diastólica no se pudo armar.
+    esfuerzoDiastolico: 'Sin nuevas alteraciones de la motilidad parietal en ninguno de los territorios evaluados.',
+    esfuerzoDiastolicoConDatos: 'Sin nuevas alteraciones de la motilidad parietal. La relación E/e\' promedio ascendió a ' +
                        '{{eeEstres}}{{vrtEstresFrase}}, sin el incremento esperado de e\', hallazgos compatibles con aumento de las ' +
                        'presiones de llenado del ventrículo izquierdo inducido por el ejercicio.',
 
@@ -337,7 +348,7 @@ const NARRATIVA = {
                   'descritos no se acompañaron de alteraciones de la motilidad. Se sugiere correlación clínica.',
 
         negativaConduccion: 'Conclusión: prueba negativa para isquemia miocárdica inducible en los territorios evaluables. ' +
-                  'La presencia de {{trastorno}} limita la valoración de los segmentos septales y reduce la especificidad del ' +
+                  'La presencia de {{trastorno}} limita la valoración de los segmentos septales y reduce la sensibilidad del ' +
                   'estudio en territorio de la descendente anterior, además de invalidar el análisis del segmento ST. ' +
                   'Se sugiere correlación clínica.',
 
@@ -360,12 +371,18 @@ const NARRATIVA = {
 
         noConcluyente: 'Conclusión: estudio no concluyente por {{motivoNoConcluyente}}: no permite descartar con seguridad isquemia ' +
                   'miocárdica inducible. Se sugiere correlación clínica.',
+        // Sólo faltó estímulo y la motilidad se vio (Lucas, 11/11/2026): se dice lo que
+        // se vio al nivel alcanzado. La FC, el DP y el betabloqueo ya los dijo la
+        // apertura "Test insuficiente (…)": no se repiten.
+        noConcluyenteEstimulo: 'Conclusión: {{vistoAlNivel}} al nivel de esfuerzo alcanzado, que no permite descartar con ' +
+                  'seguridad isquemia miocárdica inducible. Se sugiere correlación clínica.',
 
         hipotensiva: 'Conclusión: prueba de eco estrés con ejercicio positiva para isquemia miocárdica inducible en {{territorioFrase}}{{sobreBasal}}, con respuesta hipotensiva al esfuerzo. ' +
                   'Se sugiere correlación clínica.',
 
         diastolico: 'Conclusión: prueba de eco estrés con ejercicio negativa para isquemia miocárdica inducible, con test diastólico de esfuerzo ' +
-                  'positivo, compatible con insuficiencia cardíaca con fracción de eyección preservada. Se sugiere correlación clínica.'
+                  'positivo, con aumento de las presiones de llenado del ventrículo izquierdo inducido por el ejercicio. ' +
+                  'Se sugiere correlación clínica.'
     },
 
     // ── MODIFICADORES DE LA CONCLUSIÓN ────────────────────────────────
@@ -406,13 +423,13 @@ const NARRATIVA = {
         // cambian la conducta al que lee, y ahí sale junto al resto en una sola oración.
 
         // Limitación septal para ramas que NO son la negativa.
-        // Versión completa: no se demostró isquemia en la DA, así que su especificidad queda comprometida.
+        // Versión completa: no se demostró isquemia en la DA, así que su sensibilidad queda comprometida.
         conduccionSeptal: '. La presencia de {{trastorno}} limita la valoración de los segmentos septales y reduce la ' +
-                     'especificidad del estudio en territorio de la descendente anterior, además de invalidar el análisis ' +
+                     'sensibilidad del estudio en territorio de la descendente anterior, además de invalidar el análisis ' +
                      'del segmento ST',
 
         // Versión acotada: ya hay isquemia demostrada en la DA por segmentos valorables,
-        // así que hablar de especificidad reducida en ese territorio contradiría el hallazgo.
+        // así que hablar de sensibilidad reducida en ese territorio contradiría el hallazgo.
         conduccionSeptalAcotado: '. La presencia de {{trastorno}} limita la valoración de los segmentos septales e ' +
                      'invalida el análisis del segmento ST'
     },

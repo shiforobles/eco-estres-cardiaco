@@ -1723,6 +1723,9 @@ textarea.auto-alto { resize: none; overflow: hidden; min-height: 42px; line-heig
     grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .ant-grupo { display: flex; flex-direction: column; gap: 0.45rem; }
+/* IAM previo: primero y en su propia fila (Lucas, 02/12/2026) */
+.ant-grupo--destacado { grid-column: 1 / -1; }
+.ant-grupo--destacado .ant-chip { max-width: 24rem; }
 .ant-grupo__titulo {
     font-size: 0.72rem;
     font-weight: 700;
@@ -1838,6 +1841,10 @@ textarea.auto-alto { resize: none; overflow: hidden; min-height: 42px; line-heig
 .ecg-arrchip[aria-pressed="true"] { background: var(--color-primary-bg); color: var(--color-primary-dark); border-color: var(--color-primary); font-weight: 700; }
 
 .ecg-eventos { display: block; }
+.ecg-evol-basal { margin-top: var(--spacing-md); padding: 0.75rem; border-radius: var(--radius-md); background: var(--color-bg-sub); }
+.ecg-evol-basal[hidden] { display: none; }
+.ecg-evol-item { margin-top: 0.4rem; }
+.ecg-evol-item select { max-width: 16rem; }
 .ecg-event {
     border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 0.6rem 0.75rem;
     margin-top: 0.6rem; background: var(--color-bg-sub);

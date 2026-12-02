@@ -34,7 +34,9 @@ let r = correr('CASO REAL de la jornada', () => {
 // Desde el 18/11/2026 al informe va sólo el hallazgo descriptivo: la extensión y la
 // capacidad funcional. El WMSI, la FEy, el HRR₁ y la tensión ya están en el cuerpo.
 exigir(r.n === 2, `el caso real debía quedar en 2 frases, quedó en ${r.n}`);
-exigir(/La isquemia compromete 8 segmentos de 2 territorios coronarios/.test(r.parr), 'falta la frase de extensión');
+// Desde el 02/12/2026 el septum inferior (3, 9) junto al anteroseptal y sin la pared
+// inferior va a la DA: estos 8 segmentos son un solo territorio.
+exigir(/La isquemia compromete 8 segmentos\./.test(r.parr), 'falta la frase de extensión');
 exigir(/Capacidad funcional severamente reducida \(3,4 METs/.test(r.parr), 'falta la capacidad funcional');
 exigir(!/se sugiere/i.test(r.parr), 'el párrafo pronóstico no puede sugerir conducta');
 exigir(!/alto riesgo de eventos/.test(r.parr),

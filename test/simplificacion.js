@@ -1,7 +1,7 @@
 // Tanda de simplificación estructural. Lo que importa de cada punto es que nada se
 // haya perdido: los campos que salieron de la pantalla siguen alimentando el informe
 // de los estudios que los traen.
-const { cargarApp, casoBase, informe } = require('./harness');
+const { cargarApp, casoBase, informe, linea: lineaBloque } = require('./harness');
 
 const w = cargarApp();
 const WM = w.eval('WM');
@@ -31,12 +31,12 @@ exigir(w.document.getElementById('ecg_conduccion').value === 'bcri',
     'y el selector del bloque de ECG queda sincronizado');
 tick('ant_bcri', false);
 
-// Cirugía previa: misma exclusión septal, pero el ST SÍ es interpretable
+// Cirugía previa (Lucas, 11/11/2026): el septum se analiza igual, y el ST es interpretable
 ['ant_crm', 'ant_rva', 'ant_rvm'].forEach(id => {
     tick(id);
     H = w.recolectarHallazgos();
-    exigir(H.cirugiaPrevia && H.hayConduccion, `${id} excluye los septales`);
-    exigir(H.causaSeptal === 'postquirurgico', `${id} por causa post-quirúrgica`);
+    exigir(H.cirugiaPrevia && !H.hayConduccion, `${id} NO excluye los septales`);
+    exigir(H.causaSeptal === null && H.cirugiasSeptales.length === 1, `${id} no es causa septal de conducción`);
     exigir(H.stInterpretable, `${id} NO invalida el ST: eso lo hace la activación eléctrica`);
     tick(id, false);
 });
@@ -221,7 +221,7 @@ exigir(w6.recolectarHallazgos().motilidadSinConfirmar,
     'recién cargado, el estudio todavía no tiene la motilidad confirmada');
 // Y mientras no está confirmada, el bloque de Esfuerzo no puede afirmar que no hubo
 // alteraciones nuevas: los 17 segmentos están en el valor inicial, no en uno visto.
-const esfSin = informe(w6).texto.split('\n\n').find(p => p.startsWith('Esfuerzo:')) || '';
+const esfSin = lineaBloque(informe(w6).texto, 'Esfuerzo');
 exigir(!/no se observaron nuevas alteraciones/i.test(esfSin),
     'sin motilidad registrada, el informe no afirma que no hubo alteraciones nuevas');
 exigir(/no se consignó la motilidad/i.test(esfSin),

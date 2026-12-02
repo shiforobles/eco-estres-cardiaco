@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=3.0.1-limpieza">
+    <link rel="stylesheet" href="styles.css?v=3.3-diciembre">
 </head>
 <body>
 <div class="container">
@@ -17,7 +17,7 @@
     <header class="app-header">
         <div>
             <h1>Eco Estrés Cardíaco</h1>
-            <p class="version">v3.2 — Función diastólica por ASE 2025</p>
+            <p class="version">v3.3 — Informe más limpio: hemodinamia en Esfuerzo, cirugía y septum</p>
         </div>
         <div class="header-controls">
             <button type="button" class="btn btn-header" onclick="abrirPanel('perlas')" title="Perlas clínicas de los cursos, por tema">
@@ -146,6 +146,13 @@
              una está en el panel 📚 Perlas, no acá. -->
         <h3 class="subsection-title">Antecedentes que cambian el estudio</h3>
         <div class="ant-grupos">
+            <!-- Primero (Lucas, 02/12/2026): los antecedentes salen sólo de estas casillas,
+                 nunca del texto. Sin esta casilla, una alteración fija no se atribuye a
+                 secuela de infarto ni en la motilidad ni en el informe. -->
+            <div class="ant-grupo ant-grupo--destacado">
+                <span class="ant-grupo__titulo">Infarto</span>
+                <label class="ant-chip" for="ant_iam"><input autocomplete="off" type="checkbox" id="ant_iam" onchange="refrescarDeducidos()"><span class="ant-chip__txt">IAM previo (secuela)</span><span class="ant-chip__hint">la alteración fija se informa como secuela</span></label>
+            </div>
             <div class="ant-grupo">
                 <span class="ant-grupo__titulo">Conducción</span>
                 <label class="ant-chip" for="ant_bcri"><input autocomplete="off" type="checkbox" id="ant_bcri" onchange="sincronizarConduccion()"><span class="ant-chip__txt">Bloqueo de rama izquierda</span><span class="ant-chip__hint">septum fuera · ST no interpretable</span></label>
@@ -154,9 +161,9 @@
             </div>
             <div class="ant-grupo">
                 <span class="ant-grupo__titulo">Cirugía previa</span>
-                <label class="ant-chip" for="ant_crm"><input autocomplete="off" type="checkbox" id="ant_crm" onchange="marcarCrmResuelto()"><span class="ant-chip__txt">CRM</span><span class="ant-chip__hint">septum post-quirúrgico</span></label>
-                <label class="ant-chip" for="ant_rva"><input autocomplete="off" type="checkbox" id="ant_rva" onchange="refrescarDeducidos()"><span class="ant-chip__txt">Reemplazo valvular aórtico</span><span class="ant-chip__hint">septum post-quirúrgico</span></label>
-                <label class="ant-chip" for="ant_rvm"><input autocomplete="off" type="checkbox" id="ant_rvm" onchange="refrescarDeducidos()"><span class="ant-chip__txt">Reemplazo valvular mitral</span><span class="ant-chip__hint">septum post-quirúrgico</span></label>
+                <label class="ant-chip" for="ant_crm"><input autocomplete="off" type="checkbox" id="ant_crm" onchange="marcarCrmResuelto()"><span class="ant-chip__txt">CRM</span><span class="ant-chip__hint">hipoquinesia septal leve: a la cirugía</span></label>
+                <label class="ant-chip" for="ant_rva"><input autocomplete="off" type="checkbox" id="ant_rva" onchange="refrescarDeducidos()"><span class="ant-chip__txt">Reemplazo valvular aórtico</span><span class="ant-chip__hint">hipoquinesia septal leve: a la cirugía</span></label>
+                <label class="ant-chip" for="ant_rvm"><input autocomplete="off" type="checkbox" id="ant_rvm" onchange="refrescarDeducidos()"><span class="ant-chip__txt">Reemplazo valvular mitral</span><span class="ant-chip__hint">hipoquinesia septal leve: a la cirugía</span></label>
             </div>
             <div class="ant-grupo">
                 <span class="ant-grupo__titulo">Fármacos y ritmo</span>
@@ -167,7 +174,6 @@
             </div>
             <div class="ant-grupo">
                 <span class="ant-grupo__titulo">Otros</span>
-                <label class="ant-chip" for="ant_iam"><input autocomplete="off" type="checkbox" id="ant_iam" onchange="refrescarDeducidos()"><span class="ant-chip__txt">Infarto previo</span><span class="ant-chip__hint">atribuye la alteración fija a secuela</span></label>
                 <label class="ant-chip" for="ant_hta"><input autocomplete="off" type="checkbox" id="ant_hta"><span class="ant-chip__txt">Hipertensión arterial</span><span class="ant-chip__hint">cambia la lectura de la TA</span></label>
                 <label class="ant-chip" for="ant_eao"><input autocomplete="off" type="checkbox" id="ant_eao" onchange="toggleValvulopatia(this)"><span class="ant-chip__txt">Estenosis aórtica</span><span class="ant-chip__hint">abre severidad y estudio previo</span></label>
                 <label class="ant-chip" for="ant_bicuspide"><input autocomplete="off" type="checkbox" id="ant_bicuspide" onchange="toggleValvulopatia(this); refrescarDeducidos()"><span class="ant-chip__txt">Válvula aórtica bicúspide</span><span class="ant-chip__hint">abre el módulo de EAo y la aorta</span></label>
@@ -542,7 +548,7 @@
                             <td><input autocomplete="off" type="text" id="esf_max_sint" placeholder="Angina, disnea..."></td>
                         </tr>
                         <tr class="esf-rec">
-                            <td><strong>Recuperación (1er min)</strong></td>
+                            <td><strong>Minuto 1 de recuperación</strong><br><span class="firma-nota">a los 60 s de detenido</span></td>
                             <td><input autocomplete="off" type="number" id="esf_rec_tas" placeholder="mmHg" min="50" max="300" oninput="calcEjercicio()"></td>
                             <td><input autocomplete="off" type="number" id="esf_rec_tad" placeholder="mmHg" min="30" max="200" oninput="calcEjercicio()"></td>
                             <td><input autocomplete="off" type="number" id="esf_rec_fc" placeholder="lpm" min="30" max="250" oninput="calcEjercicio()"></td>
@@ -631,7 +637,7 @@
                 <div class="calc-row"><span>Índice cronotrópico / reserva de FC:</span><span id="ind_cronotrop" class="calc-value">—</span></div>
                 <div class="calc-row"><span>Doble producto en el máximo esfuerzo:</span><span id="doble_producto" class="calc-value">—</span></div>
                 <div class="calc-row"><span>Respuesta tensional (ΔTAS):</span><span id="resp_tensional" class="calc-value">—</span></div>
-                <div class="calc-row"><span>Recuperación de FC al 1er min (HRR₁):</span><span id="hrr1" class="calc-value">—</span></div>
+                <div class="calc-row"><span>FC al minuto 1 de recuperación, 60 s de detenido (HRR₁):</span><span id="hrr1" class="calc-value">—</span></div>
                 <div class="calc-row"><span>Capacidad funcional:</span><span id="cap_funcional" class="calc-value">—</span></div>
                 <div class="calc-row"><span>% de FC pico al adquirir la imagen:</span><span id="pct_fc_adq" class="calc-value">—</span></div>
             </div>
@@ -844,6 +850,11 @@
             </div>
             <div id="ecgx_eventos" class="ecg-eventos"></div>
             <span class="firma-nota">Si no hay arritmias, no toques nada.</span>
+            <!-- Las arritmias basales, con el esfuerzo: sólo si se cargaron en el ECG basal -->
+            <div id="ecgx_evolBasalCaja" class="ecg-evol-basal" hidden>
+                <label>Arritmias basales con el esfuerzo</label>
+                <div id="ecgx_evolBasal" class="ecg-eventos"></div>
+            </div>
         </div>
         <div class="grid" style="margin-top:0.75rem">
             <div class="form-group">
@@ -1025,7 +1036,8 @@
         <p class="firma-nota criterio-propio">
             Criterio propio: un territorio (DA, CD, Cx) cuenta con 2 o más segmentos alterados; un único segmento nuevo
             se describe como hallazgo aislado y no hace positivo el estudio. Sobre un segmento ya alterado, la isquemia
-            exige cambio de categoría (hipoquinesia → aquinesia → disquinesia).
+            exige cambio de categoría (hipoquinesia → aquinesia → disquinesia). El septum inferior (3, 9) cuenta para la
+            CD sólo con la pared inferior (4 o 10) comprometida; junto al anteroseptal y sin la inferior, se atribuye a la DA.
         </p>
 
         <!-- Patrón de la alteración: lo elige el operador (Lucas, 18/11/2026). La app
@@ -1742,11 +1754,10 @@
             <dl>
                 <dt>Bloqueo de rama izquierda</dt><dd>Septum no valorable, fuera del WMSI y del territorio. ST no interpretable.</dd>
                 <dt>Marcapasos</dt><dd>Misma exclusión septal y ST no interpretable.</dd>
-                <dt>Cirugía de revascularización (CRM)</dt><dd>Movimiento septal anómalo post-quirúrgico: septum no valorable.</dd>
-                <dt>Reemplazo valvular aórtico y mitral</dt><dd>Septum no valorable por la cirugía.</dd>
+                <dt>CRM y reemplazo valvular aórtico o mitral</dt><dd>El septum se analiza igual. Una hipoquinesia leve septal que no cambia con el esfuerzo se informa "en relación con antecedente de" la cirugía, sin territorio ni secuela, y sigue en el WMSI. Hipoquinesia moderada o más es un hallazgo; leve que pasa a aquinesia o disquinesia es isquemia. El ST sigue siendo interpretable.</dd>
                 <dt>Válvula aórtica bicúspide</dt><dd>Abre el módulo de EAo y el estudio previo; en la bicúspide importa sobre todo la aorta ascendente y su crecimiento.</dd>
                 <dt>Betabloqueado</dt><dd>El objetivo sigue siendo el 85 %. Si no se alcanza, la conclusión lo aclara.</dd>
-                <dt>Infarto previo</dt><dd>Sólo con esta casilla una alteración fija se informa "en relación con evento previo" o como secuela de infarto. Sin ella, se describe sin atribuirle causa.</dd>
+                <dt>IAM previo (secuela)</dt><dd>Los antecedentes salen sólo de las casillas, nunca del texto. Sólo con esta casilla una alteración fija se informa "en relación con evento previo" o como secuela de infarto. Sin ella, se describe sin atribuirle causa.</dd>
                 <dt>Hipertensión arterial</dt><dd>Cambia cómo se lee una respuesta tensional exagerada con basal normal.</dd>
                 <dt>Preexcitación (WPW)</dt><dd>Igual que el bloqueo de rama izquierda: septum fuera del análisis y ST no interpretable.</dd>
                 <dt>Cronotrópico negativo</dt><dd>Diltiazem, verapamilo o ivabradina. Como el betabloqueo: el objetivo sigue en 85 % y, si no se alcanza, la conclusión lo aclara.</dd>
@@ -1787,14 +1798,14 @@
 <script src="motility-estres.js?v=3.2.1-casquete"></script>
 <script src="pearls.js?v=2.3-estetica-1"></script>
 <script src="motility-groups.js?v=2.2"></script>
-<script src="report-templates.js?v=3.0-pronostico"></script>
+<script src="report-templates.js?v=3.3-diciembre"></script>
 <script src="sheets-storage.js?v=3.2.1-nombre"></script>
-<script src="app.js?v=3.2-diastolica-ase2025"></script>
+<script src="app.js?v=3.3-diciembre"></script>
 <script>
 // Control de versión: si el navegador sirvió una mezcla de archivos viejos y nuevos,
 // los botones fallan en silencio. Esto lo convierte en un aviso visible.
 (function () {
-    var APP_VERSION = '3.2';
+    var APP_VERSION = '3.3';
     var faltan = ['generarInforme', 'recolectarHallazgos', 'calcEjercicio'].filter(function (f) {
         return typeof window[f] !== 'function';
     });

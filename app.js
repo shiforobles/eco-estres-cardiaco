@@ -1345,6 +1345,25 @@ function aprenderIndicacion() {
 //  y si aparece poco. Todo lo que ya sale en el informe o en otro aviso
 //  queda afuera a propósito: un panel que grita quince cosas se ignora.
 // ══════════════════════════════════════════════
+// Caras del ECG y sus segmentos (17 segmentos). Se pide Q en ≥2 derivaciones de la
+// cara y todos sus segmentos puntuados normales en reposo.
+const CARAS_Q = [
+    { cara: 'inferior', leads: ['DII', 'DIII', 'aVF'], segs: [4, 10, 15] },
+    { cara: 'anterior', leads: ['V1', 'V2', 'V3', 'V4'], segs: [1, 2, 7, 8, 13, 14] },
+    { cara: 'lateral',  leads: ['DI', 'aVL', 'V5', 'V6'], segs: [5, 6, 11, 12, 16] }
+];
+function ondasQSinCorrelato(H) {
+    if (H.motilidadSinConfirmar || !H.ecgEstado) return [];
+    const q = new Set();
+    (H.ecgEstado.q || []).forEach(x => {
+        if (['q', 'qs', 'sec'].includes(x.id)) (x.leads || []).forEach(l => q.add(l));
+    });
+    if (!q.size) return [];
+    return CARAS_Q
+        .map(c => ({ ...c, leads: c.leads.filter(l => q.has(l)) }))
+        .filter(c => c.leads.length >= 2 && c.segs.every(id => WM.reposo[id] === 1));
+}
+
 function evaluarAvisosClinicos() {
     const H = recolectarHallazgos();
     const A = [];
@@ -1376,6 +1395,32 @@ function evaluarAvisosClinicos() {
         atencion(`HRR₁ de ${H.hrr1} lpm`,
             'Una caída menor a 12 lpm en el primer minuto de recuperación se asocia a mayor mortalidad, con independencia de la isquemia.' +
             (H.hrr1 <= 6 ? ' Por debajo de 6 lpm la app lo lleva a riesgo alto: ese segundo corte es criterio propio de esta app, no de guía —la guía sólo define ≤12 como anormal.' : ''));
+
+    // 3b · FC de recuperación casi en la basal: recuperó más del 80 % de la subida en
+    //      un minuto. Suele ser una FC tomada tarde, y el HRR₁ sale falsamente bueno.
+    if (H.hrr1 !== null && H.hrr1 >= 0 && H.fcBasal > 0 && H.fcPico > H.fcBasal &&
+        H.fcRec <= H.fcBasal + 0.2 * (H.fcPico - H.fcBasal))
+        atencion(`FC al minuto 1 de recuperación (${H.fcRec} lpm) casi en la basal (${H.fcBasal} lpm)`,
+            'Recuperó más del 80 % de la subida en el primer minuto. Confirmá que se tomó a los 60 segundos ' +
+            'de detenido el esfuerzo: medida más tarde, el HRR₁ sale falsamente normal.');
+
+    // 3d · Arritmia basal "desaparece" con el esfuerzo, pero el mismo tipo está cargado
+    //      en el esfuerzo: el informe diría las dos cosas.
+    const ecgE = H.ecgEstado || {};
+    (ecgE.arrBasal || []).forEach(ev => {
+        if (ev.evol === 'desaparecen' && (ecgE.arrEsf || []).some(x => x.type === ev.type))
+            atencion('Arritmia basal que "desaparece" pero está cargada en el esfuerzo',
+                'Marcaste que las arritmias basales desaparecieron con el esfuerzo y cargaste el mismo tipo en el ' +
+                'esfuerzo o la recuperación. Revisá cuál de las dos es la correcta: el informe dice ambas.');
+    });
+
+    // 3c · Ondas Q en el ECG basal con la cara correspondiente normal en reposo.
+    //      No cambia el informe: cruza dos cargas que no se leen juntas.
+    ondasQSinCorrelato(H).forEach(c =>
+        atencion(`Ondas Q en cara ${c.cara} (${c.leads.join(', ')}) con motilidad de reposo normal en esa cara`,
+            'El ECG basal sugiere secuela y los segmentos de esa cara están normales en reposo. Puede ser un ' +
+            'infarto no transmural o un falso patrón por posición de electrodos, pero también un dato mal cargado: ' +
+            'revisá el ECG y el bull\'s eye.'));
 
     // 4 · Umbral isquémico bajo
     if (H.isquemicos.length && H.dobleProducto > 0 && H.dobleProducto < 20000)
@@ -2012,7 +2057,7 @@ function motilidadComoEnInforme() {
 // "7, 8, 13 (DA)" — los números de segmento con el/los territorios entre paréntesis
 function listarSegmentos(segs) {
     if (!segs.length) return '—';
-    const terr = [...new Set(segs.map(s => s.territory))].join(' + ');
+    const terr = [...new Set(segs.map(s => territorioAtribuido(s, segs)))].join(' + ');
     return `${segs.map(s => s.id).join(', ')} <span class="mot-terr">(${terr})</span>`;
 }
 
@@ -2175,17 +2220,34 @@ function classifyResponse(scoreRep, scoreEst) {
 const SEGMENTOS_POR_TERRITORIO_MIN = 2;
 
 // ¿El septum queda fuera del análisis? Conducción que lo mueve mal, o cirugía previa.
+// Desde el 02/12/2026 (Lucas, 11/11) sólo la conducción saca el septum del análisis:
+// la cirugía previa no. Ver `cirugiaSeptalPrevia()`.
 function septumFueraDeAnalisis() {
     const chk = id => !!(document.getElementById(id) || {}).checked;
     const sel = document.getElementById('ecg_conduccion');
     const conduccion = chk('ant_bcri') ? 'bcri' : chk('ant_marcapasos') ? 'marcapasos'
                      : (sel ? sel.value : 'ninguno');
-    return CONDUCCION_LIMITA_SEPTUM.includes(conduccion) ||
-           chk('ant_crm') || chk('ant_rva') || chk('ant_rvm');
+    return CONDUCCION_LIMITA_SEPTUM.includes(conduccion);
 }
 
-function clasificarMotilidad(septumFuera) {
-    const nuevos = [], secuelas = [], septales = [];
+// Cirugía cardíaca previa (CRM, RVA, RVM). Criterio de Lucas (11/11/2026): el septum
+// se analiza igual. Una hipoquinesia LEVE septal en reposo que no cambia de categoría
+// con el esfuerzo se atribuye a la cirugía —no a secuela isquémica ni a territorio— y
+// sigue contando en el WMSI. Hipoquinesia moderada o más es un hallazgo real, y pasar
+// de leve a aquinesia o disquinesia con el esfuerzo es isquemia.
+// El "CRM / ATC" de estudios viejos no se toma como cirugía.
+function cirugiaSeptalPrevia() {
+    const chk = id => !!(document.getElementById(id) || {}).checked;
+    const cuales = [];
+    if (chk('ant_crm') && !CRM_AMBIGUO) cuales.push('cirugía de revascularización miocárdica');
+    if (chk('ant_rva')) cuales.push('reemplazo valvular aórtico');
+    if (chk('ant_rvm')) cuales.push('reemplazo valvular mitral');
+    return cuales;
+}
+const esPostquirurgico = (r, e) => r === 2 && e >= 1 && e <= 3;
+
+function clasificarMotilidad(septumFuera, cirugia = cirugiaSeptalPrevia().length > 0) {
+    const nuevos = [], secuelas = [], septales = [], postquirurgicos = [];
     const anormalesReposo = [], recuperaron = [], sinParReposo = [];
     let evalRep = 0, evalEst = 0, sinPar = 0;
     SEGMENTS.forEach(s => {
@@ -2196,6 +2258,10 @@ function clasificarMotilidad(septumFuera) {
         if (c.key === 'parcial') sinPar++;
         if (septumFuera && SEGMENTOS_SEPTALES.includes(s.id)) {
             if (r > 1 || e > 1) septales.push({ ...s, scoreReposo: r, scoreEstres: e });
+            return;
+        }
+        if (cirugia && SEGMENTOS_SEPTALES.includes(s.id) && esPostquirurgico(r, e)) {
+            postquirurgicos.push({ ...s, scoreReposo: r, scoreEstres: e, respuesta: c.key });
             return;
         }
         const seg = { ...s, scoreReposo: r, scoreEstres: e, respuesta: c.key };
@@ -2209,7 +2275,7 @@ function clasificarMotilidad(septumFuera) {
         if (c.key === 'cicatriz') secuelas.push(seg);
     });
     const porId = (a, b) => a.id - b.id;
-    [nuevos, secuelas, septales, anormalesReposo, recuperaron, sinParReposo].forEach(l => l.sort(porId));
+    [nuevos, secuelas, septales, postquirurgicos, anormalesReposo, recuperaron, sinParReposo].forEach(l => l.sort(porId));
     // Un único segmento nuevo en todo el estudio: hallazgo aislado, no isquemia.
     const aislado = nuevos.length === 1;
     return {
@@ -2217,7 +2283,7 @@ function clasificarMotilidad(septumFuera) {
         aislados: aislado ? nuevos : [],
         // Los que empeoraron sobre una alteración basal ("isquemia sobre necrosis").
         progresaron: aislado ? [] : nuevos.filter(x => x.respuesta === 'isquemia_necrosis'),
-        secuelas, septales, anormalesReposo, recuperaron, sinParReposo,
+        secuelas, septales, postquirurgicos, anormalesReposo, recuperaron, sinParReposo,
         evalRep, evalEst, sinPar
     };
 }
@@ -3649,7 +3715,10 @@ const ECGmod = (function () {
         // libre: si está, manda sobre los eventos (como antes), y así sigue saliendo.
         if (E.libre) parts.push(E.libre.replace(/\.*$/, ''));
         else if (ee.length) parts.push(ee.join('; ') + (E.sintomatica ? ', con síntomas asociados' : ', sin síntomas asociados'));
-        else parts.push('sin arritmias durante el esfuerzo ni la recuperación');
+        // Con arritmias basales que persistieron o aumentaron, "sin arritmias durante el
+        // esfuerzo" se contradecía con la oración siguiente: lo que falta son las nuevas.
+        else parts.push(evo.length ? 'sin arritmias nuevas durante el esfuerzo ni la recuperación'
+                                   : 'sin arritmias durante el esfuerzo ni la recuperación');
         if (evo.length) parts.push(joined(evo));
         return parts.map(sentence).join('. ') + '.';
     }
@@ -3857,10 +3926,26 @@ const ECGmod = (function () {
         if (type === 'FA') f += selHTML('arrfa', 'Tipo', [['fibrilación auricular', 'Fibrilación auricular'], ['aleteo auricular', 'Aleteo auricular']]);
         if (type === 'BCRI') f += `<div><label>FC de aparición (lpm, opcional)</label><input type="number" class="arrfc" min="40" max="250" placeholder="Ej.: 140"></div>`;
         if (PAT[type]) f += `<div class="ecg-span2"><label>Patrones asociados (combinables; flechas ← →, Enter)</label><div class="ecg-arrchips pats">${PAT[type].map(([id, l]) => `<button type="button" class="ecg-arrchip" data-p="${id}" aria-pressed="false">${l}</button>`).join('')}</div></div>`;
-        if (phase === 'Reposo') f += selHTML('arrevol', 'Con el esfuerzo', [['', 'Sin dato'], ['desaparecen', 'Desaparecen'], ['persisten', 'Persisten'], ['aumentan', 'Aumentan']]);
+        // Qué hicieron las basales con el esfuerzo se carga en la sección de esfuerzo,
+        // que es cuando se mira (Lucas, 11/11/2026): ver evolHost() más abajo.
+        if (phase === 'Reposo') { /* sin campos de esfuerzo acá */ }
         else if (type !== 'BCRI') f += selHTML('arrplace', 'Momento', [['esfuerzo', 'Solo esfuerzo'], ['ambos', 'Esfuerzo y recuperación'], ['recuperacion', 'Solo recuperación']]) + selHTML('arrstage', 'Etapa (opcional)', [['', 'Sin dato'], ['I', 'I'], ['II', 'II'], ['III', 'III'], ['IV', 'IV'], ['V', 'V'], ['VI', 'VI'], ['VII', 'VII'], ['max', 'Máximo esfuerzo']]);
         e.innerHTML = `<div class="ecg-event-row"><span class="ecg-event-title">${TITLE[type]}<span class="ecg-arr-context">${phase === 'Reposo' ? 'Basal' : 'Esfuerzo / recuperación'}</span></span><button type="button" class="ecg-remove" tabindex="-1">Quitar</button></div><div class="ecg-det-grid" style="margin-top:0.6rem">${f}</div>`;
-        e.querySelector('.ecg-remove').addEventListener('click', () => { e.remove(); onChange(); });
+        if (phase === 'Reposo') {
+            const hostEvol = $('ecgx_evolBasal');
+            if (hostEvol) {
+                const wrap = el('div', 'ecg-evol-item');
+                wrap.innerHTML = selHTML('arrevol', `${TITLE[type]} basales, con el esfuerzo`,
+                    [['', 'Sin dato'], ['desaparecen', 'Desaparecen'], ['persisten', 'Persisten'], ['aumentan', 'Aumentan']]);
+                hostEvol.append(wrap);
+                e._evol = wrap;
+                pintarEvolBasal();
+            }
+        }
+        e.querySelector('.ecg-remove').addEventListener('click', () => {
+            if (e._evol) e._evol.remove();
+            e.remove(); pintarEvolBasal(); onChange();
+        });
         const chips = e.querySelector('.pats');
         if (chips) {
             chips.addEventListener('click', ev => { const b = ev.target.closest('.ecg-arrchip'); if (!b) return; b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); onChange(); });
@@ -3870,10 +3955,17 @@ const ECGmod = (function () {
         if (data) {
             const set = (cls, val) => { const x = e.querySelector('.' + cls); if (x && val != null) x.value = val; };
             set('arrfreq', data.freq); set('arrmorf', data.morf); set('arrlat', data.lat); set('arrfa', data.fa);
-            set('arrfc', data.fc); set('arrevol', data.evol); set('arrplace', data.place); set('arrstage', data.stage);
+            set('arrfc', data.fc); set('arrplace', data.place); set('arrstage', data.stage);
+            if (e._evol && data.evol != null) e._evol.querySelector('.arrevol').value = data.evol;
             (data.pats || []).forEach(p => { const b = e.querySelector('.pats .ecg-arrchip[data-p="' + p + '"]'); if (b) b.setAttribute('aria-pressed', 'true'); });
         }
         return e;
+    }
+    // El bloque "Las basales con el esfuerzo" sólo se ve si hay arritmias basales.
+    function pintarEvolBasal() {
+        const host = $('ecgx_evolBasal');
+        const caja = $('ecgx_evolBasalCaja');
+        if (caja && host) caja.hidden = !host.children.length;
     }
     function readEvents(phase) {
         const host = $(phase === 'Reposo' ? 'ecgx_eventosBasal' : 'ecgx_eventos');
@@ -3888,7 +3980,7 @@ const ECGmod = (function () {
             if (t === 'FA') ev.fa = q(e, 'arrfa');
             if (t === 'BCRI') ev.fc = q(e, 'arrfc');
             if (PAT[t]) ev.pats = [...e.querySelectorAll('.pats .ecg-arrchip[aria-pressed="true"]')].map(b => b.dataset.p);
-            if (phase === 'Reposo') ev.evol = q(e, 'arrevol');
+            if (phase === 'Reposo') ev.evol = e._evol ? e._evol.querySelector('.arrevol').value.trim() : '';
             else if (t !== 'BCRI') { ev.place = q(e, 'arrplace'); ev.stage = q(e, 'arrstage'); }
             return ev;
         });
@@ -4010,6 +4102,8 @@ const ECGmod = (function () {
         STB.setState(E.stBasal || []); QS.setState(E.q || []); STE.setState(E.stEsf || []);
         const eb = $('ecgx_eventosBasal'); if (eb) eb.replaceChildren();
         const ee = $('ecgx_eventos'); if (ee) ee.replaceChildren();
+        const ev0 = $('ecgx_evolBasal'); if (ev0) ev0.replaceChildren();
+        pintarEvolBasal();
         (E.arrBasal || []).forEach(ev => addEvent(ev.type, 'Reposo', ev));
         (E.arrEsf || []).forEach(ev => addEvent(ev.type, 'Esfuerzo', ev));
         setV('ecg_otros_basal', E.otrosBasal || ''); setV('ecg_arritmias', E.libre || '');
@@ -4024,6 +4118,8 @@ const ECGmod = (function () {
         COND.reset(); STB.reset(); QS.reset(); STE.reset();
         const eb = $('ecgx_eventosBasal'); if (eb) eb.replaceChildren();
         const ee = $('ecgx_eventos'); if (ee) ee.replaceChildren();
+        const ev0 = $('ecgx_evolBasal'); if (ev0) ev0.replaceChildren();
+        pintarEvolBasal();
         // Las tarjetas de ECG vuelven a quedar desplegadas (las usa el médico, no la técnica).
         [$('ecgx_condList'), $('ecgx_steList')].forEach(c => { const dt = c && c.closest('details'); if (dt) dt.open = true; });
         silencioso = false;
@@ -4051,7 +4147,7 @@ const ECGmod = (function () {
         // aparición, recuperación, y los selects de cada evento de arritmia) se crean al
         // vuelo y no tienen listener propio; así cualquier cambio dispara onChange, que
         // sincroniza los campos del modelo anterior y actualiza la pantalla.
-        ['ecgx_condList', 'ecgx_stbList', 'ecgx_qList', 'ecgx_steList', 'ecgx_eventosBasal', 'ecgx_eventos']
+        ['ecgx_condList', 'ecgx_stbList', 'ecgx_qList', 'ecgx_steList', 'ecgx_eventosBasal', 'ecgx_eventos', 'ecgx_evolBasal']
             .forEach(id => { const host = $(id); if (host) ['change', 'input'].forEach(ev => host.addEventListener(ev, onChange)); });
         const condEl = $('ecg_conduccion'); if (condEl) condEl.addEventListener('change', adoptarConduccion);
         d.addEventListener('click', e => combos.forEach(c => { if (!c.box.contains(e.target)) c.close(); }));
@@ -4255,8 +4351,8 @@ function recolectarHallazgos() {
                  : H.antMarcapasos ? 'marcapasos'
                  : document.getElementById('ecg_conduccion').value;
 
-    // Cirugía cardíaca previa: el movimiento septal anómalo post-quirúrgico deja el
-    // septum tan poco valorable como un bloqueo de rama, por otro mecanismo.
+    // Cirugía cardíaca previa: ya no saca el septum del análisis (Lucas, 11/11/2026).
+    // Sólo explica una hipoquinesia septal leve que no cambia (ver cirugiaSeptalPrevia).
     H.antCrm = !!(document.getElementById('ant_crm') || {}).checked;
     H.antRva = !!(document.getElementById('ant_rva') || {}).checked;
     H.antRvm = !!(document.getElementById('ant_rvm') || {}).checked;
@@ -4265,11 +4361,11 @@ function recolectarHallazgos() {
     H.crmAmbiguo = H.antCrm && CRM_AMBIGUO;
     // BCRD y hemibloqueos se informan, pero no generan movimiento septal paradójico:
     // no disparan el modificador ni excluyen segmentos del WMSI.
-    // El septum queda fuera del análisis por conducción O por cirugía previa.
+    H.cirugiasSeptales = cirugiaSeptalPrevia();
+    // El septum queda fuera del análisis sólo por conducción.
     H.conduccionLimita = CONDUCCION_LIMITA_SEPTUM.includes(H.conduccion);
-    H.hayConduccion = H.conduccionLimita || H.cirugiaPrevia;
-    // Si hay las dos cosas manda la eléctrica: es la que además invalida el ST.
-    H.causaSeptal = H.conduccionLimita ? H.conduccion : (H.cirugiaPrevia ? 'postquirurgico' : null);
+    H.hayConduccion = H.conduccionLimita;
+    H.causaSeptal = H.conduccionLimita ? H.conduccion : null;
     H.conduccionProsa = H.causaSeptal ? CONDUCCION_PROSA[H.causaSeptal] : null;
 
     // ECG en reposo
@@ -4363,9 +4459,10 @@ function recolectarHallazgos() {
     // su alteración es eléctrica, no isquémica ni necrótica. Al quedar fuera de `secuelas`
     // e `isquemicos`, la rama de secuela se vuelve inalcanzable por construcción y no se
     // les atribuye ningún territorio coronario.
-    const M = clasificarMotilidad(H.hayConduccion);
+    const M = clasificarMotilidad(H.hayConduccion, H.cirugiasSeptales.length > 0);
     const { isquemicos, secuelas, septales, anormalesReposo, recuperaron, sinParReposo } = M;
     H.septalesConduccion = septales;
+    H.septalesPostquirurgicos = M.postquirurgicos;
 
     H.isquemicos = isquemicos;
     // Un único segmento nuevo en todo el estudio: se describe, no hace positivo.
@@ -4504,9 +4601,26 @@ function esPatronApical(segs) {
 
 // CRITERIO PROPIO: un territorio cuenta sólo con ≥2 segmentos alterados suyos
 // (SEGMENTOS_POR_TERRITORIO_MIN). El ápex (17) no tiene vaso asignado y no cuenta.
+// CRITERIO PROPIO (Lucas, 02/12/2026), declarado en pantalla: el septum inferior
+// (3, 9) cuenta para la CD sólo si también está comprometida la pared inferior (4 o
+// 10). Contiguo al anteroseptal (2, 8, 14) y sin la pared inferior, se atribuye a la
+// DA, que suele irrigarlo por las perforantes septales. Solo, sigue en la CD.
+const INFEROSEPTALES = [3, 9], INFERIORES = [4, 10], ANTEROSEPTALES = [2, 8, 14];
+function territorioAtribuido(s, segs) {
+    if (!INFEROSEPTALES.includes(s.id)) return s.territory;
+    const ids = segs.map(x => x.id);
+    if (INFERIORES.some(i => ids.includes(i))) return 'CD';
+    if (ANTEROSEPTALES.some(i => ids.includes(i))) return 'DA';
+    return s.territory;
+}
+
 function territoriosDe(segs) {
     const n = {};
-    segs.forEach(s => { if (s.id !== SEGMENTO_APEX) n[s.territory] = (n[s.territory] || 0) + 1; });
+    segs.forEach(s => {
+        if (s.id === SEGMENTO_APEX) return;
+        const t = territorioAtribuido(s, segs);
+        n[t] = (n[t] || 0) + 1;
+    });
     return ['DA', 'CD', 'Cx'].filter(t => (n[t] || 0) >= SEGMENTOS_POR_TERRITORIO_MIN);
 }
 
@@ -4996,9 +5110,11 @@ const HALLAZGOS = [
         activo: H => H.diastResultado === 'positivo',
         // El modificador de la conclusión dice QUE fue positivo; acá va qué significa.
         // En su propia rama la implicancia ya es el núcleo del veredicto.
-        informe: (H, rama) => rama === 'diastolico' ? null : NARRATIVA.pronostico.diastolicoPron,
-        // Interpretación del hallazgo, no pronóstico: sigue en el informe.
-        dato: (H, rama) => rama === 'diastolico' ? null : NARRATIVA.pronostico.diastolicoPron,
+        // La lectura clínica (ICFEp) queda en pantalla, para el operador: el informe
+        // dice el hallazgo —aumento de las presiones de llenado— y no el diagnóstico
+        // (Lucas, 02/12/2026).
+        informe: () => NARRATIVA.pronostico.diastolicoPron,
+        dato: () => null,
         motivo: () => 'test diastólico de esfuerzo positivo'
     },
     {
@@ -5381,7 +5497,9 @@ function metodoEnProsa(H) {
         taPico: H.taPico || ND,
         dobleProducto: H.dobleProducto ? H.dobleProducto.toLocaleString('es-AR') : ND,
         metsMetodo: H.mets ? `, con ${nProsa(H.mets)} METs${H.pctMets ? ` (${H.pctMets} % del predicho para edad y sexo)` : ''}` : '',
-        hrr1: (H.hrr1 !== null && H.hrr1 >= 0) ? rellenar(T.metodoHrr1, { hrr1: H.hrr1 }) : NDF,
+        hrr1Oracion: (H.hrr1 !== null && H.hrr1 >= 0)
+            ? rellenar(T.metodoHrr1Oracion, { hrr1: rellenar(T.metodoHrr1, { hrr1: H.hrr1 }) })
+            : T.metodoHrr1SinDato,
         causaDetencion: H.causaDetencionTxt || NDF
     }));
 
@@ -5412,11 +5530,23 @@ function datosReposoDe(H) {
 // La motilidad de reposo: sólo los trastornos, por pared, sin territorio.
 function motilidadReposoEnProsa(H, datosReposo) {
     const T = NARRATIVA;
-    if (!H.anormalesReposo.length) return T.reposoMotilidadNormal;
+    const pq = postquirurgicoEnProsa(H);
+    if (!H.anormalesReposo.length) return pq ? pq + '; ' + T.reposoRestoNormal : T.reposoMotilidadNormal;
     // "En relación con evento previo" exige las dos cosas: que nada haya cambiado
     // con el esfuerzo Y que el infarto esté cargado como antecedente.
-    return rellenar(H.reposoTodoSecuela && H.infartoPrevio ? T.reposoMotilidadSecuela
-                                                          : T.reposoMotilidadAlterada, datosReposo);
+    const base = rellenar(H.reposoTodoSecuela && H.infartoPrevio ? T.reposoMotilidadSecuela
+                                                                : T.reposoMotilidadAlterada, datosReposo);
+    return pq ? base.replace(/\.$/, '') + '; ' + pq : base;
+}
+
+// Hipoquinesia septal leve con cirugía previa: se describe con su causa, sin vaso.
+function postquirurgicoEnProsa(H) {
+    const segs = H.septalesPostquirurgicos || [];
+    if (!segs.length) return '';
+    return rellenar(NARRATIVA.reposoSeptalPostquirurgico, {
+        descripcion: describirSegmentos(segs, 'scoreReposo'),
+        cirugia: listarEnProsa(H.cirugiasSeptales)
+    });
 }
 
 // El bloque de reposo, con forma estable: motilidad, FEy, llenado, geometría.
@@ -5684,8 +5814,8 @@ function construirNarrativa(H) {
     if (piezas.volumenesReposo) piezas.reposoEco += ' ' + piezas.volumenesReposo;
     piezas.reposoDiastolica = bloqueDiastolicaReposo(H);
     piezas.reposoOsecac = reposoOsecacEnProsa(H, datosReposo, datosConduccion, hayAsincronia);
+    // La hemodinamia es del esfuerzo: va a la línea de Esfuerzo, como en OSECAC.
     linea(T.lineaReposo, [
-        piezas.metodo,
         piezas.reposoEco,
         rellenar(T.reposoDiastolica, { contenido: piezas.reposoDiastolica })
     ].filter(Boolean).join('\n\n'));
@@ -5746,7 +5876,10 @@ function construirNarrativa(H) {
         // cambia lo que se puede afirmar sobre la MOTILIDAD.
         negativa:      hayAsincronia ? T.esfuerzoConduccion : T.esfuerzoNegativo
     }[rama];
-    let textoEsfuerzo = rellenar(plantillaEsfuerzo, datosEsfuerzo);
+    // Sin línea diastólica propia, los valores se dicen acá: no pueden perderse.
+    const plantillaFinal = (rama === 'diastolico' && !diastolicoEsfuerzoEnProsa(H).completo)
+        ? T.esfuerzoDiastolicoConDatos : plantillaEsfuerzo;
+    let textoEsfuerzo = rellenar(plantillaFinal, datosEsfuerzo);
     if (hayAsincronia && rama !== 'negativa') textoEsfuerzo += ' ' + T.limitacionSeptalEsfuerzo;
     if (H.secuelas.length && H.isquemicos.length)
         textoEsfuerzo += ' ' + rellenar(T.parrafoSecuelaAgregado, datosReposo);
@@ -5775,7 +5908,7 @@ function construirNarrativa(H) {
         `El WMSI ${datosEsfuerzo.frasewmsi}.`
     ];
     piezas.esfuerzo = textoEsfuerzo;
-    linea(T.lineaEsfuerzo, textoEsfuerzo);
+    linea(T.lineaEsfuerzo, [piezas.metodo, textoEsfuerzo].filter(Boolean).join('\n\n'));
 
     // ── MOTILIDAD: la línea cuantitativa, siempre ──
     piezas.motilidad = lineaMotilidadEnProsa(H);
@@ -5789,7 +5922,9 @@ function construirNarrativa(H) {
     const diast = diastolicoEsfuerzoEnProsa(H);
     piezas.diastolicoEsfuerzo = diast.completo;
     piezas.diastolicoDatos = diast.datos;
-    if (piezas.diastolicoEsfuerzo) parrafos.push(piezas.diastolicoEsfuerzo);
+    // Si la conclusión nombra el diastólico, esta línea queda sólo con los datos: el
+    // significado se dice una vez. Se ajusta después de armar la conclusión.
+    const idxDiastolico = piezas.diastolicoEsfuerzo ? parrafos.push(piezas.diastolicoEsfuerzo) - 1 : -1;
 
     // ── MÓDULOS OPCIONALES ──
     piezas.modulos = [];
@@ -5806,6 +5941,7 @@ function construirNarrativa(H) {
     const reservaVaAlParrafo = H.deltaFey !== null && !H.reservaGlobal && !H.caidaFey && H.feyReposo > 0;
     if (rama === 'negativa' && H.hayConduccion) claveConclusion = 'negativaConduccion';
     else if (rama === 'negativa' && H.fcSuboptima) claveConclusion = 'negativaCorta';
+    else if (rama === 'noConcluyente' && soloFaltoEstimulo(H)) claveConclusion = 'noConcluyenteEstimulo';
     const cf = H.capacidadFuncional || 'adecuada tolerancia al esfuerzo';
     const colaNegativa = cfVaAlParrafo
         ? (reservaVaAlParrafo ? '' : T.conclusiones.colaNegativaSoloRes)
@@ -5830,7 +5966,8 @@ function construirNarrativa(H) {
         secuelaCausa: H.infartoPrevio ? ', en relación con secuela de infarto previo' : '',
         fijaVerbo: fijaVerboDe(H),
         nuevasMin: nuevasEnProsa(H).min,
-        motivoNoConcluyente: motivoNoConcluyente(H)
+        motivoNoConcluyente: motivoNoConcluyente(H),
+        vistoAlNivel: vistoAlNivelEnProsa(H)
     });
 
     // Modificadores: se insertan antes del punto final
@@ -5863,7 +6000,7 @@ function construirNarrativa(H) {
         extras.push(T.modificadores.diastolicoPositivo);
     if (H.hayConduccion && rama !== 'negativa') {
         // Si ya se demostró isquemia en la DA con segmentos valorables, hablar de
-        // especificidad reducida en ese territorio contradiría el propio hallazgo.
+        // sensibilidad reducida en ese territorio contradiría el propio hallazgo.
         const clave = H.territoriosIsquemia.includes('DA') ? 'conduccionSeptalAcotado' : 'conduccionSeptal';
         extras.push(rellenar(T.modificadores[clave], datosConduccion));
     }
@@ -5915,13 +6052,17 @@ function construirNarrativa(H) {
 
     // El veredicto de suficiencia abre la conclusión, en la misma oración: es un
     // juicio y no un dato, así que no tiene línea propia en el cuerpo.
-    const suf = rellenar(T.suficiencia, {
+    // Sin FC pico no hay veredicto que dar: "Test insuficiente (— %)" no informa nada.
+    const suf = !H.pctFCmax ? '' : rellenar(T.suficiencia, {
         suficiencia: H.pctFCmax >= 85 ? 'suficiente' : 'insuficiente',
-        pctFCmax: H.pctFCmax || nada,
+        pctFCmax: H.pctFCmax,
+        // El DP bajo es lo que hace no concluyente al estudio: va en la apertura.
+        dobleProducto: (rama === 'noConcluyente' && H.estimuloInsuficiente)
+            ? rellenar(T.suficienciaDobleProducto, { dp: H.dobleProducto.toLocaleString('es-AR') }) : '',
         betabloqueo: H.frenoFC ? textoFrenoFC(H, T.suficienciaBetabloqueo) : ''
     });
     // El veredicto abre con punto propio, así que lo que sigue arranca oración nueva.
-    conclusion = conclusion.replace(/^Conclusión: (.)/,
+    if (suf) conclusion = conclusion.replace(/^Conclusión: (.)/,
         (_, c) => 'Conclusión: ' + suf + ' ' + c.toUpperCase());
     // La categorización ya no va al informe (Lucas, 18/11/2026): confundía al que lo
     // recibe. Queda en pantalla, con su motivo, para el operador.
@@ -5933,6 +6074,8 @@ function construirNarrativa(H) {
     // las que sí, el párrafo pronóstico y la categorización quedaban después de ella.
     conclusion = cerrarConFormula(conclusion);
     piezas.conclusion = conclusion;
+    if (idxDiastolico >= 0 && /diastólico de esfuerzo/i.test(conclusion))
+        parrafos[idxDiastolico] = piezas.diastolicoDatos;
     parrafos.push(conclusion);
 
     const texto = parrafos.join('\n\n');
@@ -6024,7 +6167,8 @@ function reposoOsecacEnProsa(H, datosReposo, datosConduccion, hayAsincronia) {
     } else {
         const vi = ventriculoOsecacEnProsa(H);
         const mot = H.patronGlobal ? T.reposoMotilidadGlobal
-            : (H.anormalesReposo.length ? motilidadReposoEnProsa(H, datosReposo) : '');
+            : ((H.anormalesReposo.length || (H.septalesPostquirurgicos || []).length)
+                ? motilidadReposoEnProsa(H, datosReposo) : '');
         if (vi && mot) {
             // "y" → "e" delante de i- / hi- (hipoquinesia, inferior…), como en eco Doppler.
             const primera = mot.trim().toLowerCase();
@@ -6263,12 +6407,28 @@ function motivoNoConcluyente(H) {
             : `motilidad no valorable en ninguno de los territorios coronarios ` +
               `(${H.segEvaluados} de 16 segmentos con par reposo/post-esfuerzo)`);
     if (H.ventana === 'limitada') m.push('ventana acústica limitada');
-    if (H.estimuloInsuficiente)
-        m.push(`estímulo insuficiente (doble producto ${H.dobleProducto.toLocaleString('es-AR')})` +
-               (H.frenoFC ? `, bajo tratamiento ${H.frenoFCTxt}` : ''));
+    // El DP, el %FCMT y el betabloqueo ya los dice la apertura "Test insuficiente (…)".
+    if (H.estimuloInsuficiente) m.push(H.pctFCmax ? 'estímulo insuficiente'
+        : `estímulo insuficiente (doble producto ${H.dobleProducto.toLocaleString('es-AR')})`);
     if (H.adquisicionTardia) m.push('adquisición post-esfuerzo tardía');
-    if (H.fcSuboptima) m.push('no haberse alcanzado la FC objetivo');
+    if (H.fcSuboptima && !H.estimuloInsuficiente) m.push('no haberse alcanzado la FC objetivo');
     return listarEnProsa(m) || 'limitaciones técnicas del estudio';
+}
+
+// No concluyente sólo por falta de estímulo, con la motilidad vista y la ventana buena:
+// se puede decir qué se vio al nivel alcanzado.
+function soloFaltoEstimulo(H) {
+    return H.estimuloInsuficiente && !H.motilidadSinConfirmar && !H.motilidadNoValorable &&
+           H.ventana !== 'limitada' && !H.adquisicionTardia;
+}
+
+function vistoAlNivelEnProsa(H) {
+    const mot = H.aislados.length
+        ? 'Sin isquemia demostrable en la motilidad parietal, más allá del hallazgo aislado descrito,'
+        : 'Sin nuevas alteraciones de la motilidad parietal';
+    // Sólo se niega el ST si se pudo leer.
+    if (!H.stInterpretable) return mot.replace(/,$/, '');
+    return mot + ' ni cambios isquémicos del ST';
 }
 
 // ══════════════════════════════════════════════
