@@ -305,12 +305,19 @@ const NARRATIVA = {
     // En BCRI, marcapasos o preexcitación el septum se mueve mal por activación
     // eléctrica anómala, no por isquemia ni necrosis: no se atribuye a un vaso.
     reposoConduccion: 'En reposo se observó {{hallazgoSeptal}}, con asincronía de los segmentos {{segmentosSeptales}}, ' +
-                       'atribuible {{alTrastorno}} y no a secuela isquémica. El resto de los segmentos presentó motilidad ' +
+                       'atribuible {{alTrastorno}}{{noSecuela}}. El resto de los segmentos presentó motilidad ' +
                        'conservada, con FEy {{fey}} % y relación E/e\' de {{ee}}.',
 
+    // {{noSecuela}} dice "y no a secuela isquémica" sólo sin infarto previo: con la
+    // casilla marcada la app no puede descartarla (auditoría 26/12/2026).
     // Cuando además hay secuela real en otro territorio, esta frase se suma al párrafo de reposo
     asincroniaSeptalSuelta: 'Se observó además {{hallazgoSeptal}}, con asincronía {{ubicacionSeptal}}, ' +
-                       'atribuible {{alTrastorno}} y no a secuela isquémica.',
+                       'atribuible {{alTrastorno}}{{noSecuela}}.',
+
+    // Septum apartado por el trastorno de conducción que empeoró con el esfuerzo: se
+    // describe sin llamarlo isquemia (auditoría 26/12/2026). Antes no se decía.
+    septalEmpeoraConduccion: 'Con el esfuerzo empeoró la motilidad {{ubicacionSeptalEmpeora}}, cambio que no ' +
+                       'puede valorarse como isquemia por el trastorno de conducción.',
 
     esfuerzoConduccion: 'Los segmentos no septales mostraron adecuada respuesta hiperdinámica, sin nuevas ' +
                        'alteraciones de la motilidad. La evaluación de los segmentos septales se encuentra limitada por el ' +

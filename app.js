@@ -2275,7 +2275,12 @@ function clasificarMotilidad(septumFuera, cirugia = cirugiaSeptalPrevia().length
         if (e > 0) evalEst++;
         const c = classifyResponse(r, e);
         if (c.key === 'parcial') sinPar++;
-        if (septumFuera && SEGMENTOS_SEPTALES.includes(s.id)) {
+        // La acinesia o discinesia de REPOSO no la explica el trastorno de conducción
+        // (auditoría 26/12/2026): el BCRI y el marcapasos cambian cuándo y hacia dónde
+        // se mueve el septum, pero no le sacan el engrosamiento. Ese segmento se
+        // clasifica como cualquier otro (secuela, isquemia sobre necrosis) en vez de
+        // apartarse como asincronía. Hasta hipoquinesia sigue fuera, como antes.
+        if (septumFuera && SEGMENTOS_SEPTALES.includes(s.id) && !(r >= 4)) {
             if (r > 1 || e > 1) septales.push({ ...s, scoreReposo: r, scoreEstres: e });
             return;
         }
@@ -4718,6 +4723,11 @@ function listarEnProsa(items) {
     return items.slice(0, -1).join(', ') + ' y ' + items[items.length - 1];
 }
 
+/** Septales apartados por el trastorno de conducción cuyo grado subió con el esfuerzo. */
+function septalesQueEmpeoran(H) {
+    return (H.septalesConduccion || []).filter(x => x.scoreReposo > 0 && x.scoreEstres > x.scoreReposo);
+}
+
 function segmentosEnProsa(segs) {
     return listarEnProsa(segs.map(s => SEG_PROSA[s.id] || s.name.toLowerCase()));
 }
@@ -5791,8 +5801,12 @@ function construirNarrativa(H) {
         trastorno: cond.trastorno || '',
         alTrastorno: cond.alTrastorno || '',
         hallazgoSeptal: cond.hallazgoSeptal || '',
+        noSecuela: H.infartoPrevio ? '' : ' y no a secuela isquémica',
         segmentosSeptales: segmentosEnProsa(H.septalesConduccion || []),
-        ubicacionSeptal: ubicacionSegmentos(H.septalesConduccion || [])
+        ubicacionSeptal: ubicacionSegmentos(H.septalesConduccion || []),
+        // Los septales apartados que empeoraron con el esfuerzo: no hacen positivo,
+        // pero tampoco se callan (auditoría 26/12/2026).
+        ubicacionSeptalEmpeora: ubicacionSegmentos(septalesQueEmpeoran(H))
     };
     const hayAsincronia = H.hayConduccion && (H.septalesConduccion || []).length > 0;
 
@@ -5919,6 +5933,8 @@ function construirNarrativa(H) {
         ? T.esfuerzoDiastolicoConDatos : plantillaEsfuerzo;
     let textoEsfuerzo = rellenar(plantillaFinal, datosEsfuerzo);
     if (hayAsincronia && rama !== 'negativa') textoEsfuerzo += ' ' + T.limitacionSeptalEsfuerzo;
+    if (H.hayConduccion && septalesQueEmpeoran(H).length)
+        textoEsfuerzo += ' ' + rellenar(T.septalEmpeoraConduccion, datosConduccion);
     if (H.secuelas.length && H.isquemicos.length)
         textoEsfuerzo += ' ' + rellenar(T.parrafoSecuelaAgregado, datosReposo);
     // El segmento nuevo aislado se describe siempre, cualquiera sea la rama.
