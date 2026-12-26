@@ -1583,11 +1583,13 @@ input::placeholder, textarea::placeholder { font-family: var(--font-family-sans)
 }
 
 /* ── Barra de deshacer ── */
+/* Arriba a la derecha, debajo de la barra de secciones (auditoría 26/12/2026):
+   abajo y centrada quedaba encima de GENERAR y COPIAR durante 15 segundos, y un
+   clic ahí devolvía el estudio del paciente anterior entero. */
 .undo-bar {
     position: fixed;
-    left: 50%;
-    bottom: 1.25rem;
-    transform: translateX(-50%);
+    top: 4.5rem;
+    right: 1rem;
     z-index: 1200;
     display: flex;
     align-items: center;

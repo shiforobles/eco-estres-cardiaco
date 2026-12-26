@@ -3191,6 +3191,21 @@ function sincronizarBarraMotilidad() {
         ({ reposo: 'Reposo', estres: 'Estrés', ambas: 'Ambas' })[FASE_CARGA];
 }
 
+/**
+ * Paciente nuevo, herramientas nuevas (auditoría 26/12/2026). El pincel, la fase,
+ * la vista y la pared elegidas sobrevivían a BORRAR TODO: el primer toque en el
+ * paciente siguiente pintaba el grado del anterior (por ejemplo aquinesia en
+ * "Ambas") y parecía que la motilidad vieja había quedado.
+ */
+function reiniciarHerramientasMotilidad() {
+    GRADO_PINCEL = null;
+    FASE_CARGA = 'reposo';
+    VISTA_ACTIVA = null;
+    PARED_ELEGIDA = null;
+    if (typeof document !== 'undefined' && document.querySelector('#svg-reposo')) aplicarResaltadoVista();
+    sincronizarBarraMotilidad();
+}
+
 /** "Todo normal" escribe en la fase elegida arriba (o en las dos con "Ambas"). */
 function todoNormalFase() {
     fasesDeCarga().forEach(f => setAllNormal(f));
@@ -7127,6 +7142,7 @@ function resetFormulario() {
     if (typeof ECGmod !== 'undefined') ECGmod.reset();
 
     SEGMENTS.forEach(s => { WM.reposo[s.id] = 0; WM.estres[s.id] = 0; });
+    reiniciarHerramientasMotilidad();
     renderBullsEye('svg-reposo', 'reposo');
     renderBullsEye('svg-estres', 'estres');
     buildSegmentsTable();
