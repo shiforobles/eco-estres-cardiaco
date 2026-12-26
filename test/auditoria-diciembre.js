@@ -37,5 +37,23 @@ exigir(r.rama === 'negativa', '1e. el septum que empeora con BCRI no hace positi
 exigir(/empeoró la motilidad de la pared septal/.test(L(r, 'Esfuerzo')), '1e. pero el empeoramiento se describe');
 exigir(/empeoró la motilidad de la pared septal/.test(r.O.esfuerzo), '1e. también en el cuadro de OSECAC');
 
+// ── 2. Datos que faltan: no se dan por normales ──
+w.resetFormulario(); h.casoBase(w);           // bull's eye sin tocar
+r = h.informe(w);
+exigir(r.rama === 'noConcluyente', '2a. sin motilidad leída la prueba es no concluyente');
+exigir(!/Motilidad parietal normal/.test(L(r, 'Reposo')) && /motilidad parietal no consignada/i.test(L(r, 'Reposo')),
+    '2a. y el reposo no afirma motilidad normal');
+exigir(!/motilidad parietal normal/i.test(w.informeOsecac(w.recolectarHallazgos()).reposo), '2a. tampoco en el cuadro de OSECAC');
+
+w.resetFormulario(); h.casoBase(w); h.todoNormal(w); h.set(w, 'esf_max_fc', '');
+r = h.informe(w);
+exigir(/^Conclusión: Suficiencia del test no valorable \(FC pico no consignada\)\. Prueba/.test(L(r, 'Conclusión')),
+    '2b. sin FC pico se dice que la suficiencia no es valorable, con mayúscula');
+
+w.resetFormulario(); h.casoBase(w); h.todoNormal(w); h.set(w, 'fevi_reposo', ''); h.set(w, 'fevi_pico', '');
+r = h.informe(w);
+exigir(!/FEy — %/.test(r.texto) && /FEy no consignada/.test(L(r, 'Reposo')), '2c. sin FEy no aparece "FEy — %"');
+exigir(!/reserva contráctil/.test(L(r, 'Conclusión')), '2c. y la conclusión no afirma reserva contráctil');
+
 console.log(fallas ? `\n${fallas} fallas` : 'Sin fallas — auditoría de diciembre');
 process.exit(fallas ? 1 : 0);

@@ -4545,6 +4545,9 @@ function recolectarHallazgos() {
     // Nadie tocó el bull's eye: los puntajes son el valor inicial, no una lectura.
     H.motilidadSinConfirmar = !MOTILIDAD_TOCADA;
     H.motilidadNoValorable = ev.ningunoEvaluable || H.motilidadSinConfirmar;
+    // Reposo sin leer: ni "normal" ni nada (auditoría 26/12/2026). Antes el bull's eye
+    // sin tocar daba "Motilidad parietal normal" con una conclusión no concluyente.
+    H.reposoNoConsignado = H.motilidadSinConfirmar || M.evalRep === 0;
     H.evaluabilidad = ev.estado;
     // Con trastorno de conducción el septum no es valorable, esté normal o alterado:
     // queda fuera del índice y así se aclara en el informe.
@@ -5579,7 +5582,8 @@ function datosReposoDe(H) {
 function motilidadReposoEnProsa(H, datosReposo) {
     const T = NARRATIVA;
     const pq = postquirurgicoEnProsa(H);
-    if (!H.anormalesReposo.length) return pq ? pq + '; ' + T.reposoRestoNormal : T.reposoMotilidadNormal;
+    if (!H.anormalesReposo.length) return pq ? pq + '; ' + T.reposoRestoNormal
+        : (H.reposoNoConsignado ? T.reposoMotilidadNoConsignada : T.reposoMotilidadNormal);
     // "En relación con evento previo" exige las dos cosas: que nada haya cambiado
     // con el esfuerzo Y que el infarto esté cargado como antecedente.
     const base = rellenar(H.reposoTodoSecuela && H.infartoPrevio ? T.reposoMotilidadSecuela
@@ -5611,7 +5615,8 @@ function bloqueReposo(H, datosReposo, datosConduccion, hayAsincronia) {
 
     // Función sistólica: siempre, con su número. La diastólica se fue a párrafo
     // propio: iba enganchada al final de esta frase y se perdía al leer.
-    partes.push(`FEy ${H.feyReposo || nada} %`);
+    // Sin FEy se dice que no está, no "FEy — %" (auditoría 26/12/2026).
+    partes.push(H.feyReposo > 0 ? `FEy ${H.feyReposo} %` : `FEy ${T.sinDatoF}`);
 
     // Geometría: siempre que esté medida
     if (['remodelado', 'hvi_concentrica', 'hvi_excentrica'].includes(H.geometriaVI))
@@ -5994,13 +5999,16 @@ function construirNarrativa(H) {
     const cfVaAlParrafo = H.capacidadReducida;
     // Ídem la reserva contráctil: si no la hubo, el veredicto no puede afirmarla.
     const reservaVaAlParrafo = H.deltaFey !== null && !H.reservaGlobal && !H.caidaFey && H.feyReposo > 0;
+    // Sin las dos FEy no hay reserva que afirmar (auditoría 26/12/2026): antes un
+    // estudio sin FEy cerraba con "adecuada reserva contráctil".
+    const sinReserva = reservaVaAlParrafo || H.deltaFey === null;
     if (rama === 'negativa' && H.hayConduccion) claveConclusion = 'negativaConduccion';
     else if (rama === 'negativa' && H.fcSuboptima) claveConclusion = 'negativaCorta';
     else if (rama === 'noConcluyente' && soloFaltoEstimulo(H)) claveConclusion = 'noConcluyenteEstimulo';
     const cf = H.capacidadFuncional || 'adecuada tolerancia al esfuerzo';
     const colaNegativa = cfVaAlParrafo
-        ? (reservaVaAlParrafo ? '' : T.conclusiones.colaNegativaSoloRes)
-        : rellenar(reservaVaAlParrafo ? T.conclusiones.colaNegativaSoloCF
+        ? (sinReserva ? '' : T.conclusiones.colaNegativaSoloRes)
+        : rellenar(sinReserva ? T.conclusiones.colaNegativaSoloCF
                                       : T.conclusiones.colaNegativaAmbas, { capacidadFuncional: cf });
 
     let conclusion = rellenar(T.conclusiones[claveConclusion], {
@@ -6118,6 +6126,11 @@ function construirNarrativa(H) {
             ? rellenar(T.suficienciaDobleProducto, { dp: H.dobleProducto.toLocaleString('es-AR') }) : '',
         betabloqueo: H.frenoFC ? textoFrenoFC(H, T.suficienciaBetabloqueo) : ''
     });
+    // Sin FC pico (o sin edad) la suficiencia no se calla ni se da por buena: se dice
+    // que no es valorable, y la conclusión sigue arrancando con mayúscula (auditoría
+    // 26/12/2026; antes quedaba "Conclusión: prueba de eco estrés…" en minúscula).
+    if (!suf) conclusion = conclusion.replace(/^Conclusión: (.)/, (_, c) => 'Conclusión: ' +
+        rellenar(T.suficienciaNoValorable, { falta: !(H.fcPico > 0) ? 'FC pico' : 'edad' }) + ' ' + c.toUpperCase());
     // El veredicto abre con punto propio, así que lo que sigue arranca oración nueva.
     if (suf) conclusion = conclusion.replace(/^Conclusión: (.)/,
         (_, c) => 'Conclusión: ' + suf + ' ' + c.toUpperCase());
@@ -6238,7 +6251,7 @@ function reposoOsecacEnProsa(H, datosReposo, datosConduccion, hayAsincronia) {
             else oraciones.push(soloAdjetivo ? `${vi}, con ${primera}` : `${vi} ${conj} ${primera}`);
         } else {
             if (vi) oraciones.push(vi);
-            oraciones.push(mot || T.reposoMotilidadNormal);
+            oraciones.push(mot || (H.reposoNoConsignado ? T.reposoMotilidadNoConsignada : T.reposoMotilidadNormal));
         }
         if (hayAsincronia) oraciones.push(rellenar(T.asincroniaSeptalSuelta, datosConduccion).trim());
         oraciones.push(H.feyReposo > 0

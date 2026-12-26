@@ -81,6 +81,7 @@ const NARRATIVA = {
     // clasificación de respuesta al esfuerzo: la variante de secuela se usa sólo
     // cuando todos los segmentos basales anormales quedaron sin cambio con el esfuerzo.
     reposoMotilidadNormal:   'motilidad parietal normal',
+    reposoMotilidadNoConsignada: 'motilidad parietal no consignada',
     // Sin territorio: el vaso se nombra una sola vez, en la conclusión (criterio de
     // Lucas, 04/11/2026). "En relación con evento previo" sólo con infarto cargado.
     reposoMotilidadAlterada: '{{motilidadReposo}}',
@@ -117,6 +118,7 @@ const NARRATIVA = {
     // ninguna otra línea.
     suficiencia: 'Test {{suficiencia}} ({{pctFCmax}} % de la FCMT{{dobleProducto}}{{betabloqueo}}).',
     suficienciaDobleProducto: ' y doble producto {{dp}}',
+    suficienciaNoValorable: 'Suficiencia del test no valorable ({{falta}} no consignada).',
     suficienciaBetabloqueo: ', bajo tratamiento betabloqueante',
 
     // ── BLOQUE ECG ────────────────────────────────────────────────────
