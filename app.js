@@ -2722,6 +2722,14 @@ function sincronizarConduccion() {
     else if (mcp) sel.value = 'marcapasos';
     else if (wpw) sel.value = 'preexcitacion';
     else if (['bcri', 'marcapasos', 'preexcitacion'].includes(sel.value)) sel.value = 'ninguno';
+    // La casilla de marcapasos también mueve el ritmo de base (auditoría 26/12/2026):
+    // el selector se cambiaba sin evento y el ECG seguía diciendo "Ritmo sinusal, sin
+    // trastornos de la conducción ni alteraciones del ST-T".
+    const ritmo = document.getElementById('ecg_ritmo');
+    if (ritmo) {
+        if (mcp) ritmo.value = 'marcapasos';
+        else if (ritmo.value === 'marcapasos') ritmo.value = 'sinusal';
+    }
     refrescarDeducidos();
 }
 
@@ -3522,9 +3530,17 @@ const ANTECEDENTES_PROSA = [
     { id: 'ant_isquemia',   txt: 'cardiopatía isquémica' },
     { id: 'ant_iam',        txt: 'infarto de miocardio previo' },
     { id: 'ant_fa',         txt: 'fibrilación auricular' },
+    // Los que cambian la lectura del septum y del ST también se nombran
+    // (auditoría 26/12/2026): Reposo y la conclusión los citaban y Antecedentes
+    // decía "sin antecedentes cardiovasculares consignados".
+    { id: 'ant_bcri',          txt: 'bloqueo completo de rama izquierda' },
+    { id: 'ant_marcapasos',    txt: 'portador de marcapasos' },
+    { id: 'ant_preexcitacion', txt: 'preexcitación ventricular' },
     { id: 'ant_digoxina',   txt: 'tratamiento con digoxina' },
     { id: 'ant_mcd',        txt: 'miocardiopatía dilatada' },
     { id: 'ant_valv',       txt: 'valvulopatía' },
+    { id: 'ant_rva',        txt: 'reemplazo valvular aórtico' },
+    { id: 'ant_rvm',        txt: 'reemplazo valvular mitral' },
     { id: 'ant_epoc',       txt: 'EPOC o asma' }
 ];
 
@@ -3737,8 +3753,16 @@ const ECGmod = (function () {
         const qq = E.q.map(qTxt).filter(Boolean);
         const be = E.arrBasal.map(ev => evPhrase(ev, 'Reposo'));
         const cl = [];
-        if (!condAb.length && !stbAb.length) cl.push(ritmoTxt + ', sin trastornos de la conducción ni alteraciones del ST-T');
-        else { cl.push(ritmoTxt + ', ' + (condAb.length ? 'con ' + joined(condAb) : 'sin trastornos de la conducción')); cl.push(stbAb.length ? joined(stbAb) : 'sin alteraciones del ST-T'); }
+        // Con marcapasos, BCRI o preexcitación la repolarización es secundaria: el
+        // ECG no puede decir "sin alteraciones del ST-T" (auditoría 26/12/2026).
+        const mp = E.ritmo === 'marcapasos';
+        const stLimitado = mp || E.conduccion.includes('bcri') || E.conduccion.includes('wpw');
+        const stTxt = stbAb.length ? joined(stbAb)
+            : !stLimitado ? 'sin alteraciones del ST-T'
+            : 'ST-T no valorable por ' + (mp ? 'el ritmo de marcapasos' : 'el trastorno de conducción');
+        if (mp) { cl.push(ritmoTxt + (condAb.length ? ', con ' + joined(condAb) : '')); cl.push(stTxt); }
+        else if (!condAb.length && !stbAb.length) cl.push(ritmoTxt + ', sin trastornos de la conducción ni alteraciones del ST-T');
+        else { cl.push(ritmoTxt + ', ' + (condAb.length ? 'con ' + joined(condAb) : 'sin trastornos de la conducción')); cl.push(stTxt); }
         if (qq.length) cl.push(joined(qq));
         if (E.otrosBasal) cl.push(E.otrosBasal.replace(/\.*$/, ''));
         if (be.length) cl.push(be.join('; '));

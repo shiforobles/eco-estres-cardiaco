@@ -55,5 +55,34 @@ r = h.informe(w);
 exigir(!/FEy — %/.test(r.texto) && /FEy no consignada/.test(L(r, 'Reposo')), '2c. sin FEy no aparece "FEy — %"');
 exigir(!/reserva contráctil/.test(L(r, 'Conclusión')), '2c. y la conclusión no afirma reserva contráctil');
 
+// ── 3. Antecedentes y ECG con BCRI, marcapasos y prótesis ──
+const ant = campos => { w.resetFormulario(); h.casoBase(w); h.todoNormal(w);
+    Object.entries(campos).forEach(([k, v]) => h.set(w, k, v));
+    if (typeof w.sincronizarConduccion === 'function') w.sincronizarConduccion();
+    return h.informe(w); };
+r = ant({ ant_rva: true });
+exigir(/reemplazo valvular aórtico/i.test(L(r, 'Antecedentes')) && !/sin antecedentes/.test(L(r, 'Antecedentes')),
+    '3a. el reemplazo valvular aórtico va a Antecedentes');
+r = ant({ ant_rvm: true });
+exigir(/reemplazo valvular mitral/i.test(L(r, 'Antecedentes')), '3b. el reemplazo valvular mitral va a Antecedentes');
+r = ant({ ant_bcri: true });
+exigir(/bloqueo completo de rama izquierda/i.test(L(r, 'Antecedentes')), '3c. el BCRI va a Antecedentes');
+exigir(!/sin alteraciones del ST-T/i.test(r.texto) && /ST-T no valorable por el trastorno de conducción/.test(r.texto),
+    '3c. con BCRI el ECG no dice "sin alteraciones del ST-T"');
+r = ant({ ant_marcapasos: true });
+exigir(/marcapasos/i.test(L(r, 'Antecedentes')), '3d. el marcapasos va a Antecedentes');
+exigir(!/sin trastornos de la conducción ni alteraciones del ST-T/.test(r.texto) && /ST-T no valorable por el ritmo de marcapasos/.test(r.texto),
+    '3d. con marcapasos el ECG no dice "sin trastornos de la conducción ni alteraciones del ST-T"');
+r = ant({});
+exigir(/sin trastornos de la conducción ni alteraciones del ST-T/i.test(r.texto), '3e. sin antecedentes el ECG normal sigue igual');
+
+// Con clic real en la casilla, como en la pantalla: el ritmo de base acompaña
+w.resetFormulario(); h.casoBase(w); h.todoNormal(w);
+w.document.getElementById('ant_marcapasos').click();
+r = h.informe(w);
+exigir(/ECG reposo: Ritmo de marcapasos/.test(r.texto), '3f. tildar Marcapasos pone el ritmo de marcapasos en el ECG');
+w.document.getElementById('ant_marcapasos').click();
+exigir(w.document.getElementById('ecg_ritmo').value === 'sinusal', '3f. y destildarlo lo vuelve a sinusal');
+
 console.log(fallas ? `\n${fallas} fallas` : 'Sin fallas — auditoría de diciembre');
 process.exit(fallas ? 1 : 0);
