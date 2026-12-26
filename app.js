@@ -2275,7 +2275,12 @@ function clasificarMotilidad(septumFuera, cirugia = cirugiaSeptalPrevia().length
         if (e > 0) evalEst++;
         const c = classifyResponse(r, e);
         if (c.key === 'parcial') sinPar++;
-        if (septumFuera && SEGMENTOS_SEPTALES.includes(s.id)) {
+        // La acinesia o discinesia de REPOSO no la explica el trastorno de conducción
+        // (auditoría 26/12/2026): el BCRI y el marcapasos cambian cuándo y hacia dónde
+        // se mueve el septum, pero no le sacan el engrosamiento. Ese segmento se
+        // clasifica como cualquier otro (secuela, isquemia sobre necrosis) en vez de
+        // apartarse como asincronía. Hasta hipoquinesia sigue fuera, como antes.
+        if (septumFuera && SEGMENTOS_SEPTALES.includes(s.id) && !(r >= 4)) {
             if (r > 1 || e > 1) septales.push({ ...s, scoreReposo: r, scoreEstres: e });
             return;
         }
@@ -2717,6 +2722,14 @@ function sincronizarConduccion() {
     else if (mcp) sel.value = 'marcapasos';
     else if (wpw) sel.value = 'preexcitacion';
     else if (['bcri', 'marcapasos', 'preexcitacion'].includes(sel.value)) sel.value = 'ninguno';
+    // La casilla de marcapasos también mueve el ritmo de base (auditoría 26/12/2026):
+    // el selector se cambiaba sin evento y el ECG seguía diciendo "Ritmo sinusal, sin
+    // trastornos de la conducción ni alteraciones del ST-T".
+    const ritmo = document.getElementById('ecg_ritmo');
+    if (ritmo) {
+        if (mcp) ritmo.value = 'marcapasos';
+        else if (ritmo.value === 'marcapasos') ritmo.value = 'sinusal';
+    }
     refrescarDeducidos();
 }
 
@@ -3191,6 +3204,21 @@ function sincronizarBarraMotilidad() {
         ({ reposo: 'Reposo', estres: 'Estrés', ambas: 'Ambas' })[FASE_CARGA];
 }
 
+/**
+ * Paciente nuevo, herramientas nuevas (auditoría 26/12/2026). El pincel, la fase,
+ * la vista y la pared elegidas sobrevivían a BORRAR TODO: el primer toque en el
+ * paciente siguiente pintaba el grado del anterior (por ejemplo aquinesia en
+ * "Ambas") y parecía que la motilidad vieja había quedado.
+ */
+function reiniciarHerramientasMotilidad() {
+    GRADO_PINCEL = null;
+    FASE_CARGA = 'reposo';
+    VISTA_ACTIVA = null;
+    PARED_ELEGIDA = null;
+    if (typeof document !== 'undefined' && document.querySelector('#svg-reposo')) aplicarResaltadoVista();
+    sincronizarBarraMotilidad();
+}
+
 /** "Todo normal" escribe en la fase elegida arriba (o en las dos con "Ambas"). */
 function todoNormalFase() {
     fasesDeCarga().forEach(f => setAllNormal(f));
@@ -3502,9 +3530,17 @@ const ANTECEDENTES_PROSA = [
     { id: 'ant_isquemia',   txt: 'cardiopatía isquémica' },
     { id: 'ant_iam',        txt: 'infarto de miocardio previo' },
     { id: 'ant_fa',         txt: 'fibrilación auricular' },
+    // Los que cambian la lectura del septum y del ST también se nombran
+    // (auditoría 26/12/2026): Reposo y la conclusión los citaban y Antecedentes
+    // decía "sin antecedentes cardiovasculares consignados".
+    { id: 'ant_bcri',          txt: 'bloqueo completo de rama izquierda' },
+    { id: 'ant_marcapasos',    txt: 'portador de marcapasos' },
+    { id: 'ant_preexcitacion', txt: 'preexcitación ventricular' },
     { id: 'ant_digoxina',   txt: 'tratamiento con digoxina' },
     { id: 'ant_mcd',        txt: 'miocardiopatía dilatada' },
     { id: 'ant_valv',       txt: 'valvulopatía' },
+    { id: 'ant_rva',        txt: 'reemplazo valvular aórtico' },
+    { id: 'ant_rvm',        txt: 'reemplazo valvular mitral' },
     { id: 'ant_epoc',       txt: 'EPOC o asma' }
 ];
 
@@ -3717,8 +3753,16 @@ const ECGmod = (function () {
         const qq = E.q.map(qTxt).filter(Boolean);
         const be = E.arrBasal.map(ev => evPhrase(ev, 'Reposo'));
         const cl = [];
-        if (!condAb.length && !stbAb.length) cl.push(ritmoTxt + ', sin trastornos de la conducción ni alteraciones del ST-T');
-        else { cl.push(ritmoTxt + ', ' + (condAb.length ? 'con ' + joined(condAb) : 'sin trastornos de la conducción')); cl.push(stbAb.length ? joined(stbAb) : 'sin alteraciones del ST-T'); }
+        // Con marcapasos, BCRI o preexcitación la repolarización es secundaria: el
+        // ECG no puede decir "sin alteraciones del ST-T" (auditoría 26/12/2026).
+        const mp = E.ritmo === 'marcapasos';
+        const stLimitado = mp || E.conduccion.includes('bcri') || E.conduccion.includes('wpw');
+        const stTxt = stbAb.length ? joined(stbAb)
+            : !stLimitado ? 'sin alteraciones del ST-T'
+            : 'ST-T no valorable por ' + (mp ? 'el ritmo de marcapasos' : 'el trastorno de conducción');
+        if (mp) { cl.push(ritmoTxt + (condAb.length ? ', con ' + joined(condAb) : '')); cl.push(stTxt); }
+        else if (!condAb.length && !stbAb.length) cl.push(ritmoTxt + ', sin trastornos de la conducción ni alteraciones del ST-T');
+        else { cl.push(ritmoTxt + ', ' + (condAb.length ? 'con ' + joined(condAb) : 'sin trastornos de la conducción')); cl.push(stTxt); }
         if (qq.length) cl.push(joined(qq));
         if (E.otrosBasal) cl.push(E.otrosBasal.replace(/\.*$/, ''));
         if (be.length) cl.push(be.join('; '));
@@ -4525,6 +4569,9 @@ function recolectarHallazgos() {
     // Nadie tocó el bull's eye: los puntajes son el valor inicial, no una lectura.
     H.motilidadSinConfirmar = !MOTILIDAD_TOCADA;
     H.motilidadNoValorable = ev.ningunoEvaluable || H.motilidadSinConfirmar;
+    // Reposo sin leer: ni "normal" ni nada (auditoría 26/12/2026). Antes el bull's eye
+    // sin tocar daba "Motilidad parietal normal" con una conclusión no concluyente.
+    H.reposoNoConsignado = H.motilidadSinConfirmar || M.evalRep === 0;
     H.evaluabilidad = ev.estado;
     // Con trastorno de conducción el septum no es valorable, esté normal o alterado:
     // queda fuera del índice y así se aclara en el informe.
@@ -4701,6 +4748,11 @@ function listarEnProsa(items) {
     if (!items.length) return '';
     if (items.length === 1) return items[0];
     return items.slice(0, -1).join(', ') + ' y ' + items[items.length - 1];
+}
+
+/** Septales apartados por el trastorno de conducción cuyo grado subió con el esfuerzo. */
+function septalesQueEmpeoran(H) {
+    return (H.septalesConduccion || []).filter(x => x.scoreReposo > 0 && x.scoreEstres > x.scoreReposo);
 }
 
 function segmentosEnProsa(segs) {
@@ -5554,7 +5606,8 @@ function datosReposoDe(H) {
 function motilidadReposoEnProsa(H, datosReposo) {
     const T = NARRATIVA;
     const pq = postquirurgicoEnProsa(H);
-    if (!H.anormalesReposo.length) return pq ? pq + '; ' + T.reposoRestoNormal : T.reposoMotilidadNormal;
+    if (!H.anormalesReposo.length) return pq ? pq + '; ' + T.reposoRestoNormal
+        : (H.reposoNoConsignado ? T.reposoMotilidadNoConsignada : T.reposoMotilidadNormal);
     // "En relación con evento previo" exige las dos cosas: que nada haya cambiado
     // con el esfuerzo Y que el infarto esté cargado como antecedente.
     const base = rellenar(H.reposoTodoSecuela && H.infartoPrevio ? T.reposoMotilidadSecuela
@@ -5586,7 +5639,8 @@ function bloqueReposo(H, datosReposo, datosConduccion, hayAsincronia) {
 
     // Función sistólica: siempre, con su número. La diastólica se fue a párrafo
     // propio: iba enganchada al final de esta frase y se perdía al leer.
-    partes.push(`FEy ${H.feyReposo || nada} %`);
+    // Sin FEy se dice que no está, no "FEy — %" (auditoría 26/12/2026).
+    partes.push(H.feyReposo > 0 ? `FEy ${H.feyReposo} %` : `FEy ${T.sinDatoF}`);
 
     // Geometría: siempre que esté medida
     if (['remodelado', 'hvi_concentrica', 'hvi_excentrica'].includes(H.geometriaVI))
@@ -5776,8 +5830,12 @@ function construirNarrativa(H) {
         trastorno: cond.trastorno || '',
         alTrastorno: cond.alTrastorno || '',
         hallazgoSeptal: cond.hallazgoSeptal || '',
+        noSecuela: H.infartoPrevio ? '' : ' y no a secuela isquémica',
         segmentosSeptales: segmentosEnProsa(H.septalesConduccion || []),
-        ubicacionSeptal: ubicacionSegmentos(H.septalesConduccion || [])
+        ubicacionSeptal: ubicacionSegmentos(H.septalesConduccion || []),
+        // Los septales apartados que empeoraron con el esfuerzo: no hacen positivo,
+        // pero tampoco se callan (auditoría 26/12/2026).
+        ubicacionSeptalEmpeora: ubicacionSegmentos(septalesQueEmpeoran(H))
     };
     const hayAsincronia = H.hayConduccion && (H.septalesConduccion || []).length > 0;
 
@@ -5904,6 +5962,8 @@ function construirNarrativa(H) {
         ? T.esfuerzoDiastolicoConDatos : plantillaEsfuerzo;
     let textoEsfuerzo = rellenar(plantillaFinal, datosEsfuerzo);
     if (hayAsincronia && rama !== 'negativa') textoEsfuerzo += ' ' + T.limitacionSeptalEsfuerzo;
+    if (H.hayConduccion && septalesQueEmpeoran(H).length)
+        textoEsfuerzo += ' ' + rellenar(T.septalEmpeoraConduccion, datosConduccion);
     if (H.secuelas.length && H.isquemicos.length)
         textoEsfuerzo += ' ' + rellenar(T.parrafoSecuelaAgregado, datosReposo);
     // El segmento nuevo aislado se describe siempre, cualquiera sea la rama.
@@ -5963,13 +6023,16 @@ function construirNarrativa(H) {
     const cfVaAlParrafo = H.capacidadReducida;
     // Ídem la reserva contráctil: si no la hubo, el veredicto no puede afirmarla.
     const reservaVaAlParrafo = H.deltaFey !== null && !H.reservaGlobal && !H.caidaFey && H.feyReposo > 0;
+    // Sin las dos FEy no hay reserva que afirmar (auditoría 26/12/2026): antes un
+    // estudio sin FEy cerraba con "adecuada reserva contráctil".
+    const sinReserva = reservaVaAlParrafo || H.deltaFey === null;
     if (rama === 'negativa' && H.hayConduccion) claveConclusion = 'negativaConduccion';
     else if (rama === 'negativa' && H.fcSuboptima) claveConclusion = 'negativaCorta';
     else if (rama === 'noConcluyente' && soloFaltoEstimulo(H)) claveConclusion = 'noConcluyenteEstimulo';
     const cf = H.capacidadFuncional || 'adecuada tolerancia al esfuerzo';
     const colaNegativa = cfVaAlParrafo
-        ? (reservaVaAlParrafo ? '' : T.conclusiones.colaNegativaSoloRes)
-        : rellenar(reservaVaAlParrafo ? T.conclusiones.colaNegativaSoloCF
+        ? (sinReserva ? '' : T.conclusiones.colaNegativaSoloRes)
+        : rellenar(sinReserva ? T.conclusiones.colaNegativaSoloCF
                                       : T.conclusiones.colaNegativaAmbas, { capacidadFuncional: cf });
 
     let conclusion = rellenar(T.conclusiones[claveConclusion], {
@@ -6087,6 +6150,11 @@ function construirNarrativa(H) {
             ? rellenar(T.suficienciaDobleProducto, { dp: H.dobleProducto.toLocaleString('es-AR') }) : '',
         betabloqueo: H.frenoFC ? textoFrenoFC(H, T.suficienciaBetabloqueo) : ''
     });
+    // Sin FC pico (o sin edad) la suficiencia no se calla ni se da por buena: se dice
+    // que no es valorable, y la conclusión sigue arrancando con mayúscula (auditoría
+    // 26/12/2026; antes quedaba "Conclusión: prueba de eco estrés…" en minúscula).
+    if (!suf) conclusion = conclusion.replace(/^Conclusión: (.)/, (_, c) => 'Conclusión: ' +
+        rellenar(T.suficienciaNoValorable, { falta: !(H.fcPico > 0) ? 'FC pico' : 'edad' }) + ' ' + c.toUpperCase());
     // El veredicto abre con punto propio, así que lo que sigue arranca oración nueva.
     if (suf) conclusion = conclusion.replace(/^Conclusión: (.)/,
         (_, c) => 'Conclusión: ' + suf + ' ' + c.toUpperCase());
@@ -6207,7 +6275,7 @@ function reposoOsecacEnProsa(H, datosReposo, datosConduccion, hayAsincronia) {
             else oraciones.push(soloAdjetivo ? `${vi}, con ${primera}` : `${vi} ${conj} ${primera}`);
         } else {
             if (vi) oraciones.push(vi);
-            oraciones.push(mot || T.reposoMotilidadNormal);
+            oraciones.push(mot || (H.reposoNoConsignado ? T.reposoMotilidadNoConsignada : T.reposoMotilidadNormal));
         }
         if (hayAsincronia) oraciones.push(rellenar(T.asincroniaSeptalSuelta, datosConduccion).trim());
         oraciones.push(H.feyReposo > 0
@@ -7127,6 +7195,7 @@ function resetFormulario() {
     if (typeof ECGmod !== 'undefined') ECGmod.reset();
 
     SEGMENTS.forEach(s => { WM.reposo[s.id] = 0; WM.estres[s.id] = 0; });
+    reiniciarHerramientasMotilidad();
     renderBullsEye('svg-reposo', 'reposo');
     renderBullsEye('svg-estres', 'estres');
     buildSegmentsTable();
